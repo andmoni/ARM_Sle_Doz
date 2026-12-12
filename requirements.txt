@@ -1,0 +1,7 @@
+PyQt5>=5.15.9
+SQLAlchemy>=2.0.38
+psycopg2-binary>=2.9.9
+python-docx>=1.1.0
+docxtpl>=0.16.7
+pymorphy3>=2.0.1
+cryptography>=42.0.0

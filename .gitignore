@@ -1,0 +1,39 @@
+# Кэш и скомпилированные файлы Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+*.egg-info/
+.Python
+
+# Виртуальные окружения
+venv/
+.venv/
+env/
+ENV/
+
+# Сборочные артефакты PyInstaller, Inno Setup и dpkg-deb
+build/
+dist/
+*.spec
+
+# Локальные базы данных, журналы ошибок, резервные копии и временные пакеты
+data/*.db
+data/*.sqlite
+data/*.sqlite3
+data/errors.log
+data/updates/
+data/templates_backup_*/
+*.armbak
+*.armpkg
+*.armlib
+
+# Временные файлы Microsoft Word / LibreOffice
+~$*.docx
+~$*.doc
+
+# Настройки IDE и системные файлы ОС
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
