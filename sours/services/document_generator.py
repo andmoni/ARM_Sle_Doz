@@ -11,10 +11,8 @@ Last_edit: 12.12.2026
 
 from datetime import datetime, date
 from pathlib import Path
-from typing import Dict, Any, Optional, List
+from typing import Dict, Any, Optional
 from docxtpl import DocxTemplate
-from docx import Document
-from docx.enum.text import WD_ALIGN_PARAGRAPH
 
 from sours.core.app_config import AppConfig
 from sours.core.labels_ru import LabelsRu
@@ -22,6 +20,7 @@ from sours.core.settings_service import SettingsService
 from sours.models.user import User
 from sours.models.criminal_case import CriminalCase
 from sours.models.participant import Participant
+from sours.services.docx_helper import DocxHelper
 
 try:
     import pymorphy3
@@ -30,7 +29,7 @@ except Exception:
     _MORPH = None
 
 class DocumentGenerator:
-    """Генератор процессуальных документов .docx по шаблонам, повесток и контроль несовершеннолетних."""
+    """Генератор процессуальных документов .docx, повесток УД, извещений КУСП и контроль несовершеннолетних."""
 
     @staticmethod
     def inflect_fio(full_name: str, case_gram: str = "gent") -> str:
@@ -39,11 +38,9 @@ class DocumentGenerator:
             return full_name or ""
         parts = []
         for word in full_name.split():
-            parsed = _MORPH.parse(word)[0]
-            inf = parsed.inflect({case_gram})
+            inf = _MORPH.parse(word)[0].inflect({case_gram})
             if inf:
-                res_w = inf.word.capitalize() if word[0].isupper() else inf.word
-                parts.append(res_w)
+                parts.append(inf.word.capitalize() if word[0].isupper() else inf.word)
             else:
                 parts.append(word)
         return " ".join(parts)
@@ -60,7 +57,7 @@ class DocumentGenerator:
 
     @staticmethod
     def check_minor_requirements(participant: Optional[Participant], template_name: str) -> Optional[str]:
-        """Проверяет возраст участника и возвращает предупреждение по ст. 191, 425 УПК РФ для несовершеннолетних."""
+        """Проверяет возраст участника и возвращает предупреждение по ст. 191, 425 УПК РФ."""
         if not participant or not participant.birth_date:
             return None
         today = date.today()
@@ -165,8 +162,7 @@ class DocumentGenerator:
 
         case_dir = SettingsService.ensure_case_tree(case)
         try:
-            rel_folder = tpl_path.parent.relative_to(AppConfig.TEMPLATES_DIR)
-            out_dir = case_dir / rel_folder
+            out_dir = case_dir / tpl_path.parent.relative_to(AppConfig.TEMPLATES_DIR)
         except ValueError:
             out_dir = case_dir
         out_dir.mkdir(parents=True, exist_ok=True)
@@ -174,10 +170,7 @@ class DocumentGenerator:
         stem = tpl_path.stem
         if participant is not None:
             short_fio = cls.format_short_fio(participant.full_name)
-            if "___" in stem:
-                stem = stem.replace("___", short_fio)
-            else:
-                stem = f"{stem}_{short_fio}"
+            stem = stem.replace("___", short_fio) if "___" in stem else f"{stem}_{short_fio}"
         elif "обвинительн" in stem.lower():
             accused_names = [
                 cls.format_short_fio(p.full_name)
@@ -192,6 +185,16 @@ class DocumentGenerator:
         tpl.save(str(out_path))
         return out_path
 
+    @staticmethod
+    def _officer_header_data(current_user: User) -> tuple[str, str, str]:
+        """Возвращает кортеж (наименование органа, адрес органа, строка должности/звания/ФИО)."""
+        emp = current_user.employee
+        dept = emp.department if emp else None
+        dept_name = dept.name if dept else "Следственный отдел / Орган дознания"
+        dept_addr = dept.address if (dept and dept.address) else "—"
+        inv_line = f"{emp.position} {emp.rank or ''} {emp.full_name}".strip() if emp else "Следователь"
+        return dept_name, dept_addr, inv_line
+
     @classmethod
     def generate_summons_docx(
         cls,
@@ -202,22 +205,13 @@ class DocumentGenerator:
         room_number: str = "",
     ) -> Path:
         """Формирует повестку о вызове на допрос (ст. 188 УПК РФ) из карточки планировщика."""
-        emp = current_user.employee
-        dept = emp.department if emp else None
-        dept_name = dept.name if dept else "Следственный отдел / Орган дознания"
-        dept_addr = dept.address if (dept and dept.address) else "—"
-        inv_line = f"{emp.position} {emp.rank or ''} {emp.full_name}".strip() if emp else "Следователь"
+        dept_name, dept_addr, inv_line = cls._officer_header_data(current_user)
         role_label = LabelsRu.participant_role(participant.role_type).lower()
-
-        doc = Document()
-        p_hdr = doc.add_paragraph()
-        p_hdr.alignment = WD_ALIGN_PARAGRAPH.CENTER
-        p_hdr.add_run(f"ПОВЕСТКА\nо вызове на допрос в качестве {role_label}а\n(в порядке ст. 188 УПК РФ)").bold = True
-
+        doc = DocxHelper.create_centered_doc(
+            f"ПОВЕСТКА\nо вызове на допрос в качестве {role_label}а\n(в порядке ст. 188 УПК РФ)"
+        )
         doc.add_paragraph(
-            f"Кому: {participant.full_name}\n"
-            f"Адрес: {participant.priority_address}\n"
-            f"Телефон: {participant.mobile_phones or '—'}"
+            f"Кому: {participant.full_name}\nАдрес: {participant.priority_address}\nТелефон: {participant.mobile_phones or '—'}"
         )
         cab_str = f", кабинет № {room_number.strip()}" if room_number and room_number.strip() else ""
         doc.add_paragraph(
@@ -232,12 +226,36 @@ class DocumentGenerator:
         )
         doc.add_paragraph(f"\n{inv_line}")
 
-        SettingsService.apply_to_docx(doc)
-        case_dir = SettingsService.ensure_case_tree(case)
-        out_dir = case_dir / "запросы и поручения"
-        out_dir.mkdir(parents=True, exist_ok=True)
-        fio_s = cls.format_short_fio(participant.full_name)
-        out_path = out_dir / f"Повестка_{fio_s}_{scheduled_dt.strftime('%Y%m%d_%H%M')}.docx"
-        doc.save(str(out_path))
-        return out_path
+        out_dir = SettingsService.ensure_case_tree(case) / "запросы и поручения"
+        out_path = out_dir / f"Повестка_{cls.format_short_fio(participant.full_name)}_{scheduled_dt.strftime('%Y%m%d_%H%M')}.docx"
+        return DocxHelper.finalize_and_save(doc, out_path)
 
+    @classmethod
+    def generate_kusp_notice_docx(
+        cls,
+        material: Any,
+        participant: Participant,
+        scheduled_dt: datetime,
+        current_user: User,
+        room_number: str = "",
+    ) -> Path:
+        """Формирует извещение о явке для получения объяснения по материалу КУСП (ст. 144 УПК РФ)."""
+        dept_name, dept_addr, inv_line = cls._officer_header_data(current_user)
+        doc = DocxHelper.create_centered_doc("ИЗВЕЩЕНИЕ\nо явке для дачи объяснения\n(в порядке ст. 144 УПК РФ)")
+        doc.add_paragraph(
+            f"Кому: {participant.full_name}\nАдрес: {participant.priority_address}\nТелефон: {participant.mobile_phones or '—'}"
+        )
+        cab_str = f", кабинет № {room_number.strip()}" if room_number and room_number.strip() else ""
+        kusp_d = material.kusp_datetime.strftime("%d.%m.%Y") if getattr(material, "kusp_datetime", None) else "—"
+        doc.add_paragraph(
+            f"В связи с проведением проверки по сообщению о преступлении КУСП № {material.kusp_number} от {kusp_d} г. "
+            f"Вам необходимо явиться {scheduled_dt.strftime('%d.%m.%Y')} г. к {scheduled_dt.strftime('%H:%M')} ч. "
+            f"в {dept_name} по адресу: {dept_addr}{cab_str}, к {inv_line} "
+            f"для получения объяснения по обстоятельствам проводимой проверки."
+        )
+        doc.add_paragraph("При себе необходимо иметь паспорт или иной документ, удостоверяющий личность.")
+        doc.add_paragraph(f"\n{inv_line}")
+
+        kusp_dir = SettingsService.get_export_dir() / f"КУСП_{SettingsService.sanitize_folder_name(material.kusp_number)}"
+        out_path = kusp_dir / f"Извещение_{cls.format_short_fio(participant.full_name)}_{scheduled_dt.strftime('%Y%m%d_%H%M')}.docx"
+        return DocxHelper.finalize_and_save(doc, out_path)

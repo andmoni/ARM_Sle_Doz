@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ui version="4.0">
+ <class>DecisionDialog</class>
+ <widget class="QDialog" name="DecisionDialog">
+  <property name="geometry">
+   <rect><x>0</x><y>0</y><width>540</width><height>340</height></rect>
+  </property>
+  <property name="windowTitle"><string>Процессуальное решение по уголовному делу</string></property>
+  <layout class="QFormLayout" name="f">
+   <item row="0" column="0"><widget class="QLabel" name="lt"><property name="text"><string>Вид решения *:</string></property></widget></item>
+   <item row="0" column="1"><widget class="QComboBox" name="type_cb"/></item>
+   <item row="1" column="0"><widget class="QLabel" name="ld"><property name="text"><string>Дата вынесения:</string></property></widget></item>
+   <item row="1" column="1"><widget class="QDateEdit" name="dt_ed"><property name="calendarPopup"><bool>true</bool></property></widget></item>
+   <item row="2" column="0"><widget class="QLabel" name="lc"><property name="text"><string>Пункт ст. 208 УПК РФ:</string></property></widget></item>
+   <item row="2" column="1"><widget class="QComboBox" name="clause_cb"/></item>
+   <item row="3" column="0"><widget class="QLabel" name="lm"><property name="text"><string>Общий срок (месяцев):</string></property></widget></item>
+   <item row="3" column="1"><widget class="QSpinBox" name="months_sp"/></item>
+   <item row="4" column="0"><widget class="QLabel" name="ldy"><property name="text"><string>Срок (суток, 1–30):</string></property></widget></item>
+   <item row="4" column="1"><widget class="QSpinBox" name="days_sp"/></item>
+   <item row="5" column="0"><widget class="QLabel" name="ln"><property name="text"><string>Установленный срок до:</string></property></widget></item>
+   <item row="5" column="1"><widget class="QDateEdit" name="new_dl_ed"><property name="calendarPopup"><bool>true</bool></property></widget></item>
+   <item row="6" column="0"><widget class="QLabel" name="la"><property name="text"><string>Норма УПК РФ:</string></property></widget></item>
+   <item row="6" column="1"><widget class="QLineEdit" name="art_ed"><property name="text"><string>ст. 162 УПК РФ</string></property></widget></item>
+   <item row="7" column="0"><widget class="QLabel" name="lnt"><property name="text"><string>Примечание:</string></property></widget></item>
+   <item row="7" column="1"><widget class="QTextEdit" name="note_ed"><property name="maximumSize"><size><width>16777215</width><height>70</height></size></property></widget></item>
+   <item row="8" column="1"><widget class="QPushButton" name="ok_b"><property name="objectName"><string>successBtn</string></property><property name="text"><string>💾 Зафиксировать решение</string></property></widget></item>
+  </layout>
+ </widget>
+ <resources/>
+ <connections/>
+</ui>
+

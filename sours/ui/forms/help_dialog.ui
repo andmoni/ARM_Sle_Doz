@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ui version="4.0">
+ <class>HelpDialog</class>
+ <widget class="QDialog" name="HelpDialog">
+  <property name="geometry">
+   <rect><x>0</x><y>0</y><width>900</width><height>620</height></rect>
+  </property>
+  <property name="windowTitle"><string>Помощь — АРМ Следователя (Дознавателя)</string></property>
+  <layout class="QVBoxLayout" name="main_layout">
+   <item>
+    <widget class="QTabWidget" name="tabs">
+     <widget class="QWidget" name="t1">
+      <attribute name="title"><string>📖 Руководство пользователя</string></attribute>
+      <layout class="QVBoxLayout" name="v1">
+       <item><widget class="QTextBrowser" name="browser"><property name="openExternalLinks"><bool>true</bool></property></widget></item>
+      </layout>
+     </widget>
+     <widget class="QWidget" name="t2">
+      <attribute name="title"><string>📧 Связь с разработчиком</string></attribute>
+      <layout class="QFormLayout" name="f2">
+       <item row="0" column="0" colspan="2"><widget class="QLabel" name="info_lbl"><property name="openExternalLinks"><bool>true</bool></property></widget></item>
+       <item row="1" column="0"><widget class="QLabel" name="ls"><property name="text"><string>Тема обращения:</string></property></widget></item>
+       <item row="1" column="1"><widget class="QLineEdit" name="subj_ed"><property name="placeholderText"><string>Краткая тема обращения или описание ситуации...</string></property></widget></item>
+       <item row="2" column="0"><widget class="QLabel" name="lm"><property name="text"><string>Текст сообщения:</string></property></widget></item>
+       <item row="2" column="1"><widget class="QTextEdit" name="msg_ed"><property name="placeholderText"><string>Опишите вопрос, предложение по доработке или шаги воспроизведения ошибки...</string></property></widget></item>
+       <item row="3" column="1"><widget class="QPushButton" name="btn_send"><property name="objectName"><string>primaryBtn</string></property><property name="text"><string>📧 Сформировать письмо разработчику</string></property></widget></item>
+      </layout>
+     </widget>
+    </widget>
+   </item>
+  </layout>
+ </widget>
+ <resources/>
+ <connections/>
+</ui>

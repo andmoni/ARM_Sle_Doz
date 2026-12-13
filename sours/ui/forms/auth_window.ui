@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ui version="4.0">
+ <class>AuthWindow</class>
+ <widget class="QDialog" name="AuthWindow">
+  <property name="geometry">
+   <rect>
+    <x>0</x>
+    <y>0</y>
+    <width>640</width>
+    <height>500</height>
+   </rect>
+  </property>
+  <property name="windowTitle">
+   <string>АРМ Следователя (Дознавателя) — Вход в систему</string>
+  </property>
+  <layout class="QVBoxLayout" name="main_layout">
+   <item>
+    <widget class="QLabel" name="title_lbl">
+     <property name="alignment"><set>Qt::AlignCenter</set></property>
+     <property name="text"><string>⚖️ АРМ Следователя (Дознавателя)</string></property>
+    </widget>
+   </item>
+   <item>
+    <widget class="QTabWidget" name="tabs">
+     <widget class="QWidget" name="tab_login">
+      <attribute name="title"><string>Вход в систему</string></attribute>
+      <layout class="QFormLayout" name="fl">
+       <item row="0" column="0"><widget class="QLabel" name="lbl_l"><property name="text"><string>Логин:</string></property></widget></item>
+       <item row="0" column="1"><widget class="QLineEdit" name="login_ed"><property name="placeholderText"><string>Введите логин (по умолчанию: admin)</string></property></widget></item>
+       <item row="1" column="0"><widget class="QLabel" name="lbl_p"><property name="text"><string>Пароль:</string></property></widget></item>
+       <item row="1" column="1"><widget class="QLineEdit" name="pass_ed"><property name="echoMode"><enum>QLineEdit::Password</enum></property><property name="placeholderText"><string>Введите пароль</string></property></widget></item>
+       <item row="2" column="1"><widget class="QCheckBox" name="offline_chk"><property name="checked"><bool>true</bool></property><property name="text"><string>Автономный режим (локальная база SQLite без подключения к серверу)</string></property></widget></item>
+       <item row="3" column="1"><widget class="QPushButton" name="btn_login"><property name="objectName"><string>primaryBtn</string></property><property name="text"><string>🔐 Войти в программу</string></property></widget></item>
+      </layout>
+     </widget>
+     <widget class="QWidget" name="tab_reg">
+      <attribute name="title"><string>Регистрация сотрудника</string></attribute>
+      <layout class="QFormLayout" name="fr">
+       <item row="0" column="0"><widget class="QLabel" name="lbl_rl"><property name="text"><string>Фамилия *:</string></property></widget></item>
+       <item row="0" column="1"><widget class="QLineEdit" name="reg_last"/></item>
+       <item row="1" column="0"><widget class="QLabel" name="lbl_rf"><property name="text"><string>Имя *:</string></property></widget></item>
+       <item row="1" column="1"><widget class="QLineEdit" name="reg_first"/></item>
+       <item row="2" column="0"><widget class="QLabel" name="lbl_rm"><property name="text"><string>Отчество:</string></property></widget></item>
+       <item row="2" column="1"><widget class="QLineEdit" name="reg_mid"/></item>
+       <item row="3" column="0"><widget class="QLabel" name="lbl_rrl"><property name="text"><string>Роль в системе:</string></property></widget></item>
+       <item row="3" column="1"><widget class="QComboBox" name="reg_role"/></item>
+       <item row="4" column="0"><widget class="QLabel" name="lbl_rpos"><property name="text"><string>Должность *:</string></property></widget></item>
+       <item row="4" column="1"><widget class="QLineEdit" name="reg_pos"><property name="placeholderText"><string>напр. старший следователь / дознаватель</string></property></widget></item>
+       <item row="5" column="0"><widget class="QLabel" name="lbl_rrk"><property name="text"><string>Специальное звание:</string></property></widget></item>
+       <item row="5" column="1"><widget class="QLineEdit" name="reg_rank"><property name="placeholderText"><string>Начните вводить звание (автоподбор юстиции / полиции)...</string></property></widget></item>
+       <item row="6" column="0"><widget class="QLabel" name="lbl_rdep"><property name="text"><string>Подразделение *:</string></property></widget></item>
+       <item row="6" column="1">
+        <layout class="QHBoxLayout" name="dept_row">
+         <item><widget class="QComboBox" name="dept_cb"><property name="editable"><bool>true</bool></property></widget></item>
+         <item><widget class="QPushButton" name="btn_new_dept"><property name="text"><string>➕ Создать отдел</string></property></widget></item>
+        </layout>
+       </item>
+       <item row="7" column="0"><widget class="QLabel" name="lbl_rlog"><property name="text"><string>Логин *:</string></property></widget></item>
+       <item row="7" column="1"><widget class="QLineEdit" name="reg_login"/></item>
+       <item row="8" column="0"><widget class="QLabel" name="lbl_rpwd"><property name="text"><string>Пароль *:</string></property></widget></item>
+       <item row="8" column="1"><widget class="QLineEdit" name="reg_pass"><property name="echoMode"><enum>QLineEdit::Password</enum></property></widget></item>
+       <item row="9" column="1"><widget class="QPushButton" name="btn_reg"><property name="objectName"><string>successBtn</string></property><property name="text"><string>📝 Зарегистрировать сотрудника</string></property></widget></item>
+      </layout>
+     </widget>
+    </widget>
+   </item>
+  </layout>
+ </widget>
+ <resources/>
+ <connections/>
+</ui>

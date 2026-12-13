@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ui version="4.0">
+ <class>DirectoriesWindow</class>
+ <widget class="QDialog" name="DirectoriesWindow">
+  <property name="geometry">
+   <rect><x>0</x><y>0</y><width>1120</width><height>680</height></rect>
+  </property>
+  <property name="windowTitle"><string>Справочники и администрирование системы</string></property>
+  <layout class="QVBoxLayout" name="main_layout">
+   <item>
+    <widget class="QTabWidget" name="tabs">
+     <widget class="QWidget" name="t1">
+      <attribute name="title"><string>🏛️ Структура органов и подразделений</string></attribute>
+      <layout class="QVBoxLayout" name="v1">
+       <item>
+        <layout class="QHBoxLayout" name="b1">
+         <item><widget class="QLineEdit" name="dept_search"><property name="placeholderText"><string>Поиск органа по наименованию или региону...</string></property></widget></item>
+         <item><widget class="QPushButton" name="btn_add_d"><property name="objectName"><string>primaryBtn</string></property><property name="text"><string>➕ Добавить подразделение</string></property></widget></item>
+         <item><widget class="QPushButton" name="btn_seed"><property name="text"><string>🇷🇺 Загрузить органы всех 89 регионов РФ</string></property></widget></item>
+        </layout>
+       </item>
+       <item><widget class="QTreeWidget" name="dept_tree"/></item>
+      </layout>
+     </widget>
+     <widget class="QWidget" name="t2">
+      <attribute name="title"><string>👥 Сотрудники и учётные записи</string></attribute>
+      <layout class="QVBoxLayout" name="v2">
+       <item>
+        <layout class="QHBoxLayout" name="b2">
+         <item><widget class="QPushButton" name="btn_act"><property name="objectName"><string>successBtn</string></property><property name="text"><string>✅ Активировать / Заблокировать учётную запись</string></property></widget></item>
+         <item><spacer name="sp2"><property name="orientation"><enum>Qt::Horizontal</enum></property></spacer></item>
+        </layout>
+       </item>
+       <item><widget class="QTableWidget" name="users_tbl"/></item>
+      </layout>
+     </widget>
+     <widget class="QWidget" name="t3">
+      <attribute name="title"><string>📖 Классификаторы УК РФ и описи</string></attribute>
+      <layout class="QVBoxLayout" name="v3">
+       <item><widget class="QPushButton" name="btn_uk"><property name="text"><string>⚖️ Открыть редактор справочника статей УК РФ (7-значный код СССССЧЧ)</string></property></widget></item>
+       <item><widget class="QPushButton" name="btn_titles"><property name="text"><string>📋 Открыть редактор справочника наименований документов описи (383 шаблона)</string></property></widget></item>
+       <item><spacer name="sp3"><property name="orientation"><enum>Qt::Vertical</enum></property></spacer></item>
+      </layout>
+     </widget>
+    </widget>
+   </item>
+  </layout>
+ </widget>
+ <resources/>
+ <connections/>
+</ui>

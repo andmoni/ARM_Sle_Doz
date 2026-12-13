@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ui version="4.0">
+ <class>LibraryManagerWindow</class>
+ <widget class="QDialog" name="LibraryManagerWindow">
+  <property name="geometry">
+   <rect><x>0</x><y>0</y><width>560</width><height>240</height></rect>
+  </property>
+  <property name="windowTitle"><string>🛠️ Управление правовой и методической библиотекой</string></property>
+  <layout class="QVBoxLayout" name="main_layout">
+   <item>
+    <layout class="QFormLayout" name="f">
+     <item row="0" column="0"><widget class="QLabel" name="ls"><property name="text"><string>Целевой раздел:</string></property></widget></item>
+     <item row="0" column="1"><widget class="QComboBox" name="sec_cb"/></item>
+     <item row="1" column="1"><widget class="QPushButton" name="btn_add_doc"><property name="objectName"><string>primaryBtn</string></property><property name="text"><string>➕ Добавить файл (.docx / .txt / .md) в выбранный раздел</string></property></widget></item>
+     <item row="2" column="1"><widget class="QPushButton" name="btn_imp_pkg"><property name="objectName"><string>successBtn</string></property><property name="text"><string>📦 Импортировать пакет обновления библиотеки (.armlib / .zip)</string></property></widget></item>
+    </layout>
+   </item>
+  </layout>
+ </widget>
+ <resources/>
+ <connections/>
+</ui>

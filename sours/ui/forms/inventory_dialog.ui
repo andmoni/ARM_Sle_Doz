@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ui version="4.0">
+ <class>InventoryItemDialog</class>
+ <widget class="QDialog" name="InventoryItemDialog">
+  <property name="geometry">
+   <rect><x>0</x><y>0</y><width>620</width><height>340</height></rect>
+  </property>
+  <property name="windowTitle"><string>Добавление документа во внутреннюю опись дела</string></property>
+  <layout class="QFormLayout" name="f">
+   <item row="0" column="0"><widget class="QLabel" name="lt"><property name="text"><string>Наименование документа *:</string></property></widget></item>
+   <item row="0" column="1"><widget class="QComboBox" name="title_cb"><property name="editable"><bool>true</bool></property></widget></item>
+   <item row="1" column="0"><widget class="QLabel" name="ld"><property name="text"><string>Дата документа:</string></property></widget></item>
+   <item row="1" column="1"><widget class="QDateEdit" name="dt_ed"><property name="calendarPopup"><bool>true</bool></property></widget></item>
+   <item row="2" column="0"><widget class="QLabel" name="ltm"><property name="text"><string>Время проведения:</string></property></widget></item>
+   <item row="2" column="1"><widget class="QLineEdit" name="time_ed"><property name="placeholderText"><string>Время для хронометража (напр. 14:30)</string></property></widget></item>
+   <item row="3" column="0"><widget class="QLabel" name="lp"><property name="text"><string>Количество листов *:</string></property></widget></item>
+   <item row="3" column="1"><widget class="QSpinBox" name="pages_sp"/></item>
+   <item row="4" column="0"><widget class="QLabel" name="le"><property name="text"><string>Доказательственное значение:</string></property></widget></item>
+   <item row="4" column="1"><widget class="QTextEdit" name="ev_ed"><property name="maximumSize"><size><width>16777215</width><height>85</height></size></property><property name="placeholderText"><string>Краткое содержание доказательства (подставляется в обвинительное заключение)...</string></property></widget></item>
+   <item row="5" column="1"><widget class="QPushButton" name="ok_b"><property name="objectName"><string>successBtn</string></property><property name="text"><string>💾 Добавить в опись</string></property></widget></item>
+  </layout>
+ </widget>
+ <resources/>
+ <connections/>
+</ui>

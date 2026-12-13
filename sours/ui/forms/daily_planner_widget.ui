@@ -1,0 +1,88 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ui version="4.0">
+ <class>DailyPlannerWidget</class>
+ <widget class="QWidget" name="DailyPlannerWidget">
+  <property name="geometry">
+   <rect>
+    <x>0</x>
+    <y>0</y>
+    <width>430</width>
+    <height>700</height>
+   </rect>
+  </property>
+  <layout class="QVBoxLayout" name="main_layout">
+   <property name="spacing"><number>6</number></property>
+   <property name="leftMargin"><number>8</number></property>
+   <property name="topMargin"><number>6</number></property>
+   <property name="rightMargin"><number>8</number></property>
+   <property name="bottomMargin"><number>6</number></property>
+   <item>
+    <widget class="QLabel" name="hdr_lbl">
+     <property name="text"><string>📅 ЕЖЕДНЕВНЫЙ ПЛАН РАБОТЫ (06:00–22:00)</string></property>
+    </widget>
+   </item>
+   <item>
+    <layout class="QHBoxLayout" name="nav_layout">
+     <item>
+      <widget class="QPushButton" name="btn_prev">
+       <property name="maximumSize"><size><width>34</width><height>16777215</height></size></property>
+       <property name="toolTip"><string>Предыдущий день</string></property>
+       <property name="text"><string>◀</string></property>
+      </widget>
+     </item>
+     <item>
+      <widget class="QDateEdit" name="date_ed">
+       <property name="displayFormat"><string>dd.MM.yyyy (ddd)</string></property>
+       <property name="calendarPopup"><bool>true</bool></property>
+      </widget>
+     </item>
+     <item>
+      <widget class="QPushButton" name="btn_next">
+       <property name="maximumSize"><size><width>34</width><height>16777215</height></size></property>
+       <property name="toolTip"><string>Следующий день</string></property>
+       <property name="text"><string>▶</string></property>
+      </widget>
+     </item>
+     <item>
+      <widget class="QPushButton" name="btn_today">
+       <property name="text"><string>Сегодня</string></property>
+      </widget>
+     </item>
+     <item>
+      <widget class="QPushButton" name="btn_add">
+       <property name="objectName"><string>primaryBtn</string></property>
+       <property name="text"><string>➕ Запланировать</string></property>
+      </widget>
+     </item>
+    </layout>
+   </item>
+   <item>
+    <widget class="QLabel" name="alerts_box">
+     <property name="wordWrap"><bool>true</bool></property>
+     <property name="text"><string/></property>
+    </widget>
+   </item>
+   <item>
+    <widget class="QScrollArea" name="scroll">
+     <property name="widgetResizable"><bool>true</bool></property>
+     <widget class="QWidget" name="grid_container">
+      <layout class="QGridLayout" name="grid_layout">
+       <property name="spacing"><number>2</number></property>
+       <property name="leftMargin"><number>2</number></property>
+       <property name="topMargin"><number>2</number></property>
+       <property name="rightMargin"><number>2</number></property>
+       <property name="bottomMargin"><number>2</number></property>
+      </layout>
+     </widget>
+    </widget>
+   </item>
+   <item>
+    <widget class="QLabel" name="summary_lbl">
+     <property name="text"><string>Мероприятий на день: 0</string></property>
+    </widget>
+   </item>
+  </layout>
+ </widget>
+ <resources/>
+ <connections/>
+</ui>

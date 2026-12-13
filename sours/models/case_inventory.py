@@ -4,7 +4,7 @@
 """
 =========================
 Created on 06.12.2026
-Last_edit: 11.12.2026
+Last_edit: 13.12.2026
 @author: andrej (andmoni@yandex.ru)
 =========================
 """
@@ -14,11 +14,12 @@ from sqlalchemy.orm import relationship
 from sours.models.base import Base, BaseModelMixin
 
 class CaseInventory(BaseModelMixin, Base):
-    """Позиция внутренней описи тома уголовного дела (с разбивкой по 250 листов на том)."""
+    """Запись внутренней описи томов уголовного дела или материала досудебной проверки КУСП."""
 
     __tablename__ = "case_inventory"
 
-    case_id = Column(String(36), ForeignKey("criminal_cases.id"), nullable=False)
+    case_id = Column(String(36), ForeignKey("criminal_cases.id"), nullable=True)
+    material_id = Column(String(36), ForeignKey("inspection_materials.id"), nullable=True)
     volume_number = Column(Integer, default=1, nullable=False)
     order_number = Column(Integer, default=1, nullable=False)
     document_title = Column(String(350), nullable=False)
@@ -32,4 +33,5 @@ class CaseInventory(BaseModelMixin, Base):
     reference_text = Column(Text, nullable=True)
 
     case = relationship("CriminalCase", back_populates="inventory_items")
+    material = relationship("InspectionMaterial")
     participant = relationship("Participant")

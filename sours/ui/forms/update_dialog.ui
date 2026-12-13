@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ui version="4.0">
+ <class>UpdateDialog</class>
+ <widget class="QDialog" name="UpdateDialog">
+  <property name="geometry">
+   <rect><x>0</x><y>0</y><width>620</width><height>360</height></rect>
+  </property>
+  <property name="windowTitle"><string>Обновление программы — АРМ Следователя (Дознавателя)</string></property>
+  <layout class="QVBoxLayout" name="main_layout">
+   <item><widget class="QLabel" name="status_lbl"><property name="wordWrap"><bool>true</bool></property><property name="text"><string>Проверка наличия обновлений...</string></property></widget></item>
+   <item><widget class="QLabel" name="lbl_ch"><property name="text"><string>Список изменений в выпуске:</string></property></widget></item>
+   <item><widget class="QTextEdit" name="changelog_ed"><property name="readOnly"><bool>true</bool></property></widget></item>
+   <item><widget class="QPushButton" name="btn_install"><property name="objectName"><string>successBtn</string></property><property name="enabled"><bool>false</bool></property><property name="text"><string>⬇️ Скачать и запустить установку обновления</string></property></widget></item>
+  </layout>
+ </widget>
+ <resources/>
+ <connections/>
+</ui>

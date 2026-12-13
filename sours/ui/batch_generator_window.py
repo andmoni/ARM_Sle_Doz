@@ -4,16 +4,13 @@
 """
 =========================
 Created on 06.12.2026
-Last_edit: 12.12.2026
+Last_edit: 13.12.2026
 @author: andrej (andmoni@yandex.ru)
 =========================
 """
 
 from pathlib import Path
-from PyQt5.QtWidgets import (
-    QDialog, QVBoxLayout, QHBoxLayout, QLabel, QTreeWidget, QTreeWidgetItem,
-    QListWidget, QListWidgetItem, QPushButton, QSplitter, QMessageBox
-)
+from PyQt5.QtWidgets import QDialog, QTreeWidgetItem, QListWidgetItem, QMessageBox
 from PyQt5.QtCore import Qt
 
 from sours.core.app_config import AppConfig
@@ -21,55 +18,27 @@ from sours.core.labels_ru import LabelsRu
 from sours.models.user import User
 from sours.models.criminal_case import CriminalCase
 from sours.services.document_generator import DocumentGenerator
+from sours.ui.batch_generator_window_ui import Ui_BatchDocumentGeneratorWindow
 
 class BatchDocumentGeneratorWindow(QDialog):
     """Окно пакетной генерации процессуальных документов .docx по всем отмеченным шаблонам и участникам."""
 
     def __init__(self, case: CriminalCase, current_user: User, parent=None):
+        """Инициализирует окно пакетной генерации и загружает дерево шаблонов и участников дела."""
         super().__init__(parent)
+        self.ui = Ui_BatchDocumentGeneratorWindow()
+        self.ui.setupUi(self)
         self.case = case
         self.current_user = current_user
         self.setWindowTitle(f"📑 Пакетная генерация документов по УД № {case.case_number}")
-        self.resize(980, 620)
-        self._init_ui()
+
+        self.ui.split.setSizes([600, 360])
+        self.ui.btn_run.clicked.connect(self._run_batch)
         self._load_trees()
-
-    def _init_ui(self):
-        """Создаёт дерево шаблонов (слева) и список участников дела с чекбоксами (справа)."""
-        layout = QVBoxLayout(self)
-        split = QSplitter(Qt.Horizontal)
-
-        left_w = QDialog()
-        lv = QVBoxLayout(left_w)
-        lv.setContentsMargins(0, 0, 0, 0)
-        lv.addWidget(QLabel("<b>1. Отметьте необходимые шаблоны документов:</b>"))
-        self.tpl_tree = QTreeWidget()
-        self.tpl_tree.setHeaderHidden(True)
-        lv.addWidget(self.tpl_tree)
-
-        right_w = QDialog()
-        rv = QVBoxLayout(right_w)
-        rv.setContentsMargins(0, 0, 0, 0)
-        rv.addWidget(QLabel("<b>2. Отметьте участников дела (если документы персональные):</b>"))
-        self.part_list = QListWidget()
-        rv.addWidget(self.part_list)
-
-        split.addWidget(left_w)
-        split.addWidget(right_w)
-        split.setSizes([600, 360])
-        layout.addWidget(split, stretch=1)
-
-        btns = QHBoxLayout()
-        btn_run = QPushButton("🚀 Сформировать весь пакет документов")
-        btn_run.setObjectName("successBtn")
-        btn_run.clicked.connect(self._run_batch)
-        btns.addStretch()
-        btns.addWidget(btn_run)
-        layout.addLayout(btns)
 
     def _load_trees(self):
         """Заполняет дерево шаблонов .docx и список участников дела с флагами выбора."""
-        self.tpl_tree.clear()
+        self.ui.tpl_tree.clear()
         if AppConfig.TEMPLATES_DIR.exists():
             by_dir = {}
             for f in sorted(AppConfig.TEMPLATES_DIR.rglob("*.docx")):
@@ -78,16 +47,17 @@ class BatchDocumentGeneratorWindow(QDialog):
                 rel_dir = f.parent.relative_to(AppConfig.TEMPLATES_DIR).as_posix()
                 if rel_dir not in by_dir:
                     d_node = QTreeWidgetItem([rel_dir])
-                    self.tpl_tree.addTopLevelItem(d_node)
+                    self.ui.tpl_tree.addTopLevelItem(d_node)
                     d_node.setExpanded(True)
                     by_dir[rel_dir] = d_node
+
                 f_node = QTreeWidgetItem([f.stem])
                 f_node.setFlags(f_node.flags() | Qt.ItemIsUserCheckable)
                 f_node.setCheckState(0, Qt.Unchecked)
                 f_node.setData(0, Qt.UserRole, str(f))
                 by_dir[rel_dir].addChild(f_node)
 
-        self.part_list.clear()
+        self.ui.part_list.clear()
         for p in self.case.participants:
             if p.is_deleted:
                 continue
@@ -95,13 +65,13 @@ class BatchDocumentGeneratorWindow(QDialog):
             li.setFlags(li.flags() | Qt.ItemIsUserCheckable)
             li.setCheckState(Qt.Unchecked)
             li.setData(Qt.UserRole, p)
-            self.part_list.addItem(li)
+            self.ui.part_list.addItem(li)
 
     def _run_batch(self):
         """Формирует пакет документов для всех выбранных шаблонов и отмеченных участников."""
         selected_tpls: list[Path] = []
-        for i in range(self.tpl_tree.topLevelItemCount()):
-            top = self.tpl_tree.topLevelItem(i)
+        for i in range(self.ui.tpl_tree.topLevelItemCount()):
+            top = self.ui.tpl_tree.topLevelItem(i)
             for j in range(top.childCount()):
                 ch = top.child(j)
                 if ch.checkState(0) == Qt.Checked:
@@ -112,9 +82,9 @@ class BatchDocumentGeneratorWindow(QDialog):
             return
 
         selected_parts = [
-            self.part_list.item(i).data(Qt.UserRole)
-            for i in range(self.part_list.count())
-            if self.part_list.item(i).checkState(Qt.Checked)
+            self.ui.part_list.item(i).data(Qt.UserRole)
+            for i in range(self.ui.part_list.count())
+            if self.ui.part_list.item(i).checkState(Qt.Checked)
         ]
 
         created = 0

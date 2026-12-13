@@ -1,0 +1,106 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ui version="4.0">
+ <class>SettingsDialog</class>
+ <widget class="QDialog" name="SettingsDialog">
+  <property name="geometry">
+   <rect><x>0</x><y>0</y><width>760</width><height>560</height></rect>
+  </property>
+  <property name="windowTitle"><string>Настройки программы и рабочего места</string></property>
+  <layout class="QVBoxLayout" name="main_layout">
+   <item>
+    <widget class="QTabWidget" name="tabs">
+     <widget class="QWidget" name="t1">
+      <attribute name="title"><string>1. Параметры для создаваемых документов</string></attribute>
+      <layout class="QVBoxLayout" name="v1">
+       <item>
+        <layout class="QFormLayout" name="f1">
+         <item row="0" column="0"><widget class="QLabel" name="ld"><property name="text"><string>Папка для сохранения дел:</string></property></widget></item>
+         <item row="0" column="1">
+          <layout class="QHBoxLayout" name="dir_row">
+           <item><widget class="QLineEdit" name="exp_ed"/></item>
+           <item><widget class="QPushButton" name="btn_dir"><property name="text"><string>📁 Обзор...</string></property></widget></item>
+          </layout>
+         </item>
+         <item row="1" column="0"><widget class="QLabel" name="lp"><property name="text"><string>Формат листа:</string></property></widget></item>
+         <item row="1" column="1"><widget class="QComboBox" name="page_cb"/></item>
+         <item row="2" column="0"><widget class="QLabel" name="lo"><property name="text"><string>Ориентация страницы:</string></property></widget></item>
+         <item row="2" column="1"><widget class="QComboBox" name="orient_cb"/></item>
+         <item row="3" column="0"><widget class="QLabel" name="lm"><property name="text"><string>Поля (Л / П / В / Н):</string></property></widget></item>
+         <item row="3" column="1">
+          <layout class="QHBoxLayout" name="margins_row">
+           <item><widget class="QDoubleSpinBox" name="m_left"/></item>
+           <item><widget class="QDoubleSpinBox" name="m_right"/></item>
+           <item><widget class="QDoubleSpinBox" name="m_top"/></item>
+           <item><widget class="QDoubleSpinBox" name="m_bottom"/></item>
+          </layout>
+         </item>
+         <item row="4" column="0"><widget class="QLabel" name="lf"><property name="text"><string>Шрифт и кегль:</string></property></widget></item>
+         <item row="4" column="1">
+          <layout class="QHBoxLayout" name="font_row">
+           <item><widget class="QComboBox" name="font_cb"><property name="editable"><bool>true</bool></property></widget></item>
+           <item><widget class="QSpinBox" name="font_sz"/></item>
+          </layout>
+         </item>
+        </layout>
+       </item>
+       <item>
+        <widget class="QGroupBox" name="grp_pc">
+         <property name="title"><string>Закреплённые надзирающая прокуратура и суд первой инстанции</string></property>
+         <layout class="QFormLayout" name="f_pc">
+          <item row="0" column="0"><widget class="QLabel" name="lpc1"><property name="text"><string>Надзирающая прокуратура:</string></property></widget></item>
+          <item row="0" column="1"><widget class="QComboBox" name="proc_cb"/></item>
+          <item row="1" column="0"><widget class="QLabel" name="lpc2"><property name="text"><string>Прокурор (кому):</string></property></widget></item>
+          <item row="1" column="1"><widget class="QLineEdit" name="proc_fio_ed"/></item>
+          <item row="2" column="0"><widget class="QLabel" name="lpc3"><property name="text"><string>Суд первой инстанции:</string></property></widget></item>
+          <item row="2" column="1"><widget class="QComboBox" name="court_cb"/></item>
+          <item row="3" column="0"><widget class="QLabel" name="lpc4"><property name="text"><string>Председатель суда:</string></property></widget></item>
+          <item row="3" column="1"><widget class="QLineEdit" name="court_fio_ed"/></item>
+         </layout>
+        </widget>
+       </item>
+      </layout>
+     </widget>
+     <widget class="QWidget" name="t2">
+      <attribute name="title"><string>2. Сервер БД и обновления</string></attribute>
+      <layout class="QFormLayout" name="f2">
+       <item row="0" column="0"><widget class="QLabel" name="lh"><property name="text"><string>Хост PostgreSQL:</string></property></widget></item>
+       <item row="0" column="1"><widget class="QLineEdit" name="pg_host"/></item>
+       <item row="1" column="0"><widget class="QLabel" name="lpt"><property name="text"><string>Порт:</string></property></widget></item>
+       <item row="1" column="1"><widget class="QSpinBox" name="pg_port"/></item>
+       <item row="2" column="0"><widget class="QLabel" name="ldb"><property name="text"><string>База данных:</string></property></widget></item>
+       <item row="2" column="1"><widget class="QLineEdit" name="pg_db"/></item>
+       <item row="3" column="0"><widget class="QLabel" name="lu"><property name="text"><string>Пользователь БД:</string></property></widget></item>
+       <item row="3" column="1"><widget class="QLineEdit" name="pg_user"/></item>
+       <item row="4" column="0"><widget class="QLabel" name="lpw"><property name="text"><string>Пароль БД:</string></property></widget></item>
+       <item row="4" column="1"><widget class="QLineEdit" name="pg_pass"><property name="echoMode"><enum>QLineEdit::Password</enum></property></widget></item>
+       <item row="5" column="1"><widget class="QPushButton" name="btn_test_pg"><property name="text"><string>🔌 Проверить и синхронизировать с PostgreSQL</string></property></widget></item>
+       <item row="6" column="0"><widget class="QLabel" name="lut"><property name="text"><string>Источник обновлений:</string></property></widget></item>
+       <item row="6" column="1"><widget class="QComboBox" name="upd_type"/></item>
+       <item row="7" column="0"><widget class="QLabel" name="lup"><property name="text"><string>Адрес / путь обновлений:</string></property></widget></item>
+       <item row="7" column="1"><widget class="QLineEdit" name="upd_path"/></item>
+       <item row="8" column="1"><widget class="QCheckBox" name="upd_auto"><property name="text"><string>Проверять наличие обновлений при входе в сетевом режиме</string></property></widget></item>
+       <item row="9" column="1"><widget class="QPushButton" name="btn_chk_upd"><property name="text"><string>🔄 Проверить обновления сейчас</string></property></widget></item>
+      </layout>
+     </widget>
+     <widget class="QWidget" name="t3">
+      <attribute name="title"><string>3. Пакет шаблонов документов</string></attribute>
+      <layout class="QVBoxLayout" name="v3">
+       <item><widget class="QPushButton" name="btn_exp_tpl"><property name="text"><string>📦 Выгрузить все шаблоны .docx в архив (.zip)</string></property></widget></item>
+       <item><widget class="QPushButton" name="btn_imp_tpl"><property name="text"><string>📥 Загрузить пакет шаблонов из архива (.zip)</string></property></widget></item>
+       <item><spacer name="sp3"><property name="orientation"><enum>Qt::Vertical</enum></property></spacer></item>
+      </layout>
+     </widget>
+    </widget>
+   </item>
+   <item>
+    <layout class="QHBoxLayout" name="btns">
+     <item><widget class="QPushButton" name="btn_reset"><property name="text"><string>Сбросить по умолчанию</string></property></widget></item>
+     <item><spacer name="spb"><property name="orientation"><enum>Qt::Horizontal</enum></property></spacer></item>
+     <item><widget class="QPushButton" name="btn_save"><property name="objectName"><string>successBtn</string></property><property name="text"><string>💾 Сохранить настройки</string></property></widget></item>
+    </layout>
+   </item>
+  </layout>
+ </widget>
+ <resources/>
+ <connections/>
+</ui>

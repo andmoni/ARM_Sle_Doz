@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ui version="4.0">
+ <class>ExaminationDialog</class>
+ <widget class="QDialog" name="ExaminationDialog">
+  <property name="geometry">
+   <rect><x>0</x><y>0</y><width>540</width><height>260</height></rect>
+  </property>
+  <property name="windowTitle"><string>Назначение судебной экспертизы / ведомственного запроса</string></property>
+  <layout class="QFormLayout" name="f">
+   <item row="0" column="0"><widget class="QLabel" name="lk"><property name="text"><string>Категория:</string></property></widget></item>
+   <item row="0" column="1"><widget class="QComboBox" name="kind_cb"/></item>
+   <item row="1" column="0"><widget class="QLabel" name="lt"><property name="text"><string>Вид экспертизы / запроса *:</string></property></widget></item>
+   <item row="1" column="1"><widget class="QComboBox" name="type_cb"><property name="editable"><bool>true</bool></property></widget></item>
+   <item row="2" column="0"><widget class="QLabel" name="li"><property name="text"><string>Учреждение / адресат:</string></property></widget></item>
+   <item row="2" column="1"><widget class="QLineEdit" name="inst_ed"><property name="placeholderText"><string>ЭКЦ УМВД / Бюро СМЭ / ПАО Сбербанк...</string></property></widget></item>
+   <item row="3" column="0"><widget class="QLabel" name="la"><property name="text"><string>Дата направления:</string></property></widget></item>
+   <item row="3" column="1"><widget class="QDateEdit" name="app_dt"><property name="calendarPopup"><bool>true</bool></property></widget></item>
+   <item row="4" column="0"><widget class="QLabel" name="le"><property name="text"><string>Плановая дата ответа:</string></property></widget></item>
+   <item row="4" column="1"><widget class="QDateEdit" name="exp_dt"><property name="calendarPopup"><bool>true</bool></property></widget></item>
+   <item row="5" column="1"><widget class="QPushButton" name="ok_b"><property name="objectName"><string>successBtn</string></property><property name="text"><string>💾 Поставить на контроль</string></property></widget></item>
+  </layout>
+ </widget>
+ <resources/>
+ <connections/>
+</ui>
+

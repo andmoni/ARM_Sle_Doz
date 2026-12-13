@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ui version="4.0">
+ <class>EvidenceRegistryWindow</class>
+ <widget class="QDialog" name="EvidenceRegistryWindow">
+  <property name="geometry">
+   <rect><x>0</x><y>0</y><width>1140</width><height>620</height></rect>
+  </property>
+  <property name="windowTitle"><string>📦 Сводный реестр вещественных доказательств отдела и архива</string></property>
+  <layout class="QVBoxLayout" name="main_layout">
+   <item>
+    <layout class="QHBoxLayout" name="top_bar">
+     <item><widget class="QLabel" name="lc"><property name="text"><string>Место хранения:</string></property></widget></item>
+     <item><widget class="QComboBox" name="cat_cb"/></item>
+     <item><widget class="QComboBox" name="scope_cb"/></item>
+     <item><widget class="QLineEdit" name="search_ed"><property name="placeholderText"><string>Поиск по названию, IMEI, серийному номеру или № дела...</string></property></widget></item>
+    </layout>
+   </item>
+   <item><widget class="QTableWidget" name="tbl"/></item>
+  </layout>
+ </widget>
+ <resources/>
+ <connections/>
+</ui>

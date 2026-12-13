@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ui version="4.0">
+ <class>LegalLibraryWindow</class>
+ <widget class="QDialog" name="LegalLibraryWindow">
+  <property name="geometry">
+   <rect><x>0</x><y>0</y><width>1120</width><height>660</height></rect>
+  </property>
+  <property name="windowTitle"><string>📚 Правовая и методическая библиотека следователя / дознавателя</string></property>
+  <layout class="QVBoxLayout" name="main_layout">
+   <item>
+    <layout class="QHBoxLayout" name="top_bar">
+     <item><widget class="QComboBox" name="sec_cb"/></item>
+     <item><widget class="QLineEdit" name="search_ed"><property name="placeholderText"><string>Поиск по названию или тексту кодексов, пленумов ВС РФ, методик...</string></property></widget></item>
+     <item><widget class="QPushButton" name="btn_copy"><property name="text"><string>📋 Копировать текст</string></property></widget></item>
+     <item><widget class="QPushButton" name="btn_open_ext"><property name="text"><string>📄 Открыть в Word / редакторе</string></property></widget></item>
+     <item><widget class="QPushButton" name="btn_mgr"><property name="text"><string>🛠️ Управление библиотекой</string></property></widget></item>
+    </layout>
+   </item>
+   <item>
+    <widget class="QSplitter" name="split">
+     <property name="orientation"><enum>Qt::Horizontal</enum></property>
+     <widget class="QListWidget" name="doc_list"/>
+     <widget class="QTextBrowser" name="viewer"/>
+    </widget>
+   </item>
+  </layout>
+ </widget>
+ <resources/>
+ <connections/>
+</ui>

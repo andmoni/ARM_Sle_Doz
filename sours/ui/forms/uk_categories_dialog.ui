@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ui version="4.0">
+ <class>UkCategoriesDialog</class>
+ <widget class="QDialog" name="UkCategoriesDialog">
+  <property name="geometry">
+   <rect><x>0</x><y>0</y><width>980</width><height>560</height></rect>
+  </property>
+  <property name="windowTitle"><string>⚖️ Справочник статей УК РФ (тяжесть и подследственность)</string></property>
+  <layout class="QVBoxLayout" name="main_layout">
+   <item>
+    <layout class="QHBoxLayout" name="top_bar">
+     <item><widget class="QPushButton" name="btn_add"><property name="objectName"><string>primaryBtn</string></property><property name="text"><string>➕ Добавить / изменить статью УК РФ</string></property></widget></item>
+     <item><widget class="QPushButton" name="btn_del"><property name="text"><string>🗑️ Удалить выбранную строку</string></property></widget></item>
+     <item><spacer name="spt"><property name="orientation"><enum>Qt::Horizontal</enum></property></spacer></item>
+     <item><widget class="QPushButton" name="btn_save"><property name="objectName"><string>successBtn</string></property><property name="text"><string>💾 Сохранить справочник</string></property></widget></item>
+    </layout>
+   </item>
+   <item><widget class="QTableWidget" name="tbl"/></item>
+  </layout>
+ </widget>
+ <resources/>
+ <connections/>
+</ui>

@@ -1,0 +1,130 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ui version="4.0">
+ <class>MaterialCardWindow</class>
+ <widget class="QDialog" name="MaterialCardWindow">
+  <property name="geometry">
+   <rect><x>0</x><y>0</y><width>1200</width><height>750</height></rect>
+  </property>
+  <property name="windowTitle"><string>Материал проверки КУСП</string></property>
+  <layout class="QVBoxLayout" name="main_layout">
+   <item>
+    <layout class="QHBoxLayout" name="top_bar">
+     <item><widget class="QPushButton" name="btn_save"><property name="objectName"><string>primaryBtn</string></property><property name="text"><string>💾 Сохранить материал</string></property></widget></item>
+     <item><widget class="QPushButton" name="btn_decision"><property name="objectName"><string>successBtn</string></property><property name="text"><string>⚖️ Принять решение ▼</string></property></widget></item>
+     <item><spacer name="sp_top"><property name="orientation"><enum>Qt::Horizontal</enum></property></spacer></item>
+    </layout>
+   </item>
+   <item>
+    <widget class="QLabel" name="banner">
+     <property name="text"><string>Новый материал проверки КУСП (первоначальный срок — 3 суток)</string></property>
+    </widget>
+   </item>
+   <item>
+    <widget class="QTabWidget" name="tabs">
+     <widget class="QWidget" name="t1">
+      <attribute name="title"><string>1. Сведения и решения</string></attribute>
+      <layout class="QVBoxLayout" name="v1">
+       <item>
+        <layout class="QFormLayout" name="f1">
+         <item row="0" column="0"><widget class="QLabel" name="l1"><property name="text"><string>Номер КУСП *:</string></property></widget></item>
+         <item row="0" column="1"><widget class="QLineEdit" name="kusp_ed"/></item>
+         <item row="1" column="0"><widget class="QLabel" name="l2"><property name="text"><string>Дата и время регистрации:</string></property></widget></item>
+         <item row="1" column="1"><widget class="QDateTimeEdit" name="kusp_dt"><property name="calendarPopup"><bool>true</bool></property></widget></item>
+         <item row="2" column="0"><widget class="QLabel" name="l3"><property name="text"><string>Повод проверки:</string></property></widget></item>
+         <item row="2" column="1"><widget class="QLineEdit" name="grounds_ed"><property name="text"><string>Заявление о преступлении</string></property></widget></item>
+         <item row="3" column="0"><widget class="QLabel" name="l4"><property name="text"><string>Заявитель / организация:</string></property></widget></item>
+         <item row="3" column="1"><widget class="QLineEdit" name="app_ed"/></item>
+         <item row="4" column="0"><widget class="QLabel" name="l5"><property name="text"><string>Место происшествия:</string></property></widget></item>
+         <item row="4" column="1"><widget class="QLineEdit" name="place_ed"/></item>
+         <item row="5" column="0"><widget class="QLabel" name="l6"><property name="text"><string>Предварительная квалификация:</string></property></widget></item>
+         <item row="5" column="1">
+          <layout class="QHBoxLayout" name="uk_row">
+           <item><widget class="QLabel" name="luk1"><property name="text"><string>Ст.</string></property></widget></item>
+           <item><widget class="QComboBox" name="uk_art_cb"/></item>
+           <item><widget class="QLabel" name="luk2"><property name="text"><string>ч.</string></property></widget></item>
+           <item><widget class="QComboBox" name="uk_part_cb"/></item>
+           <item><widget class="QLabel" name="luk3"><property name="text"><string>п.</string></property></widget></item>
+           <item><widget class="QLineEdit" name="uk_pts_ed"><property name="placeholderText"><string>пункты (напр. а, в)</string></property></widget></item>
+           <item><widget class="QCheckBox" name="uk_all_chk"><property name="text"><string>Все статьи УК РФ</string></property></widget></item>
+          </layout>
+         </item>
+         <item row="6" column="0"><widget class="QLabel" name="l7"><property name="text"><string>Фабула сообщения *:</string></property></widget></item>
+         <item row="6" column="1"><widget class="QTextEdit" name="sum_ed"><property name="maximumSize"><size><width>16777215</width><height>90</height></size></property></widget></item>
+        </layout>
+       </item>
+       <item><widget class="QLabel" name="lbl_decs"><property name="text"><string>&lt;b&gt;История процессуальных решений по материалу:&lt;/b&gt;</string></property></widget></item>
+       <item><widget class="QTableWidget" name="dec_tbl"/></item>
+      </layout>
+     </widget>
+     <widget class="QWidget" name="t2">
+      <attribute name="title"><string>2. Участники проверки</string></attribute>
+      <layout class="QVBoxLayout" name="v2">
+       <item><widget class="QPushButton" name="btn_p"><property name="text"><string>➕ Добавить заявителя / очевидца / заподозренного</string></property></widget></item>
+       <item><widget class="QTableWidget" name="part_tbl"/></item>
+      </layout>
+     </widget>
+     <widget class="QWidget" name="t3">
+      <attribute name="title"><string>3. Осмотры и предметы</string></attribute>
+      <layout class="QVBoxLayout" name="v3">
+       <item>
+        <layout class="QHBoxLayout" name="b3">
+         <item><widget class="QPushButton" name="btn_insp"><property name="text"><string>➕ Добавить осмотр места происшествия</string></property></widget></item>
+         <item><widget class="QPushButton" name="btn_ev"><property name="text"><string>➕ Зафиксировать изъятый предмет</string></property></widget></item>
+         <item><spacer name="sp3"><property name="orientation"><enum>Qt::Horizontal</enum></property></spacer></item>
+        </layout>
+       </item>
+       <item><widget class="QTableWidget" name="insp_tbl"/></item>
+       <item><widget class="QTableWidget" name="ev_tbl"/></item>
+      </layout>
+     </widget>
+     <widget class="QWidget" name="t4">
+      <attribute name="title"><string>4. План проверки</string></attribute>
+      <layout class="QVBoxLayout" name="v4">
+       <item>
+        <layout class="QHBoxLayout" name="b4">
+         <item><widget class="QPushButton" name="btn_add_wp"><property name="objectName"><string>primaryBtn</string></property><property name="text"><string>➕ Добавить пункт плана</string></property></widget></item>
+         <item><widget class="QPushButton" name="btn_edit_wp"><property name="text"><string>✏️ Редактировать пункт</string></property></widget></item>
+         <item><widget class="QPushButton" name="btn_del_wp"><property name="text"><string>🗑️ Удалить пункт</string></property></widget></item>
+         <item><widget class="QPushButton" name="btn_exp_wp"><property name="text"><string>📄 Выгрузить план проверки (.docx)</string></property></widget></item>
+         <item><spacer name="sp4"><property name="orientation"><enum>Qt::Horizontal</enum></property></spacer></item>
+         <item><widget class="QLabel" name="plan_progress_lbl"><property name="text"><string>Выполнено: 0%</string></property></widget></item>
+        </layout>
+       </item>
+       <item><widget class="QTableWidget" name="plan_tbl"/></item>
+      </layout>
+     </widget>
+     <widget class="QWidget" name="t5">
+      <attribute name="title"><string>5. Файлы материала</string></attribute>
+      <layout class="QVBoxLayout" name="v5">
+       <item><widget class="QTableWidget" name="files_tbl"/></item>
+      </layout>
+     </widget>
+     <widget class="QWidget" name="t6">
+      <attribute name="title"><string>6. Опись документов</string></attribute>
+      <layout class="QVBoxLayout" name="v6">
+       <item>
+        <layout class="QHBoxLayout" name="b6">
+         <item><widget class="QPushButton" name="btn_add_inv"><property name="objectName"><string>primaryBtn</string></property><property name="text"><string>➕ Добавить документ в опись</string></property></widget></item>
+         <item><widget class="QPushButton" name="btn_up_inv"><property name="text"><string>⬆️ Выше</string></property></widget></item>
+         <item><widget class="QPushButton" name="btn_dn_inv"><property name="text"><string>⬇️ Ниже</string></property></widget></item>
+         <item><widget class="QPushButton" name="btn_inv_doc"><property name="text"><string>📋 Сформировать опись (.docx)</string></property></widget></item>
+         <item><spacer name="sp6"><property name="orientation"><enum>Qt::Horizontal</enum></property></spacer></item>
+        </layout>
+       </item>
+       <item><widget class="InventoryTableWidget" name="inv_tbl"/></item>
+      </layout>
+     </widget>
+    </widget>
+   </item>
+  </layout>
+ </widget>
+ <customwidgets>
+  <customwidget>
+   <class>InventoryTableWidget</class>
+   <extends>QTableWidget</extends>
+   <header>sours.ui.inventory_table_widget</header>
+  </customwidget>
+ </customwidgets>
+ <resources/>
+ <connections/>
+</ui>
