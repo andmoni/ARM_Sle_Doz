@@ -4,12 +4,12 @@
 """
 =========================
 Created on 06.12.2026
-Last_edit: 13.12.2026
+Last_edit: 15.12.2026
 @author: andrej (andmoni@yandex.ru)
 =========================
 """
 
-from sqlalchemy import Column, String, Integer, Date, Text, ForeignKey
+from sqlalchemy import Column, String, Integer, Date, Text, Boolean, ForeignKey
 from sqlalchemy.orm import relationship
 from sours.models.base import Base, BaseModelMixin
 
@@ -22,6 +22,7 @@ class CaseInventory(BaseModelMixin, Base):
     material_id = Column(String(36), ForeignKey("inspection_materials.id"), nullable=True)
     volume_number = Column(Integer, default=1, nullable=False)
     order_number = Column(Integer, default=1, nullable=False)
+    force_new_volume = Column(Boolean, default=False, nullable=False)
     document_title = Column(String(350), nullable=False)
     document_date = Column(Date, nullable=True)
     chronometry_time = Column(String(20), nullable=True)

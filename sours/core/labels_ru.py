@@ -9,7 +9,6 @@ Last_edit: 13.12.2026
 =========================
 """
 
-from typing import List
 
 # Специальные звания юстиции (для следователей СК РФ и органов предварительного следствия МВД)
 JUSTICE_RANKS = [
@@ -161,17 +160,6 @@ class LabelsRu:
         "PUSH_TO_HIGHER_PG": "Передача данных в вышестоящий орган",
         "GENERATE_CHARACTER_REQUESTS": "Формирование запросов характеристик",
     }
-
-    @classmethod
-    def get_ranks_for_role(cls, role: str, agency_type: str = "") -> List[str]:
-        """Возвращает перечень специальных званий для комплитера с учётом роли и ведомства."""
-        if agency_type in ("fssp", "mchs"):
-            return list(INTERNAL_SERVICE_RANKS)
-        if role == "inquirer" or agency_type == "ovd_inquiry":
-            return list(POLICE_RANKS)
-        if role == "investigator" or agency_type in ("sk_rf", "ovd_investigation"):
-            return list(JUSTICE_RANKS)
-        return list(JUSTICE_RANKS) + list(POLICE_RANKS) + list(INTERNAL_SERVICE_RANKS)
 
     @classmethod
     def case_status(cls, code: str | None) -> str:

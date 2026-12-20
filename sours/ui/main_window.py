@@ -67,6 +67,7 @@ class MainWindow(QMainWindow):
         self.ui.act_relogin.triggered.connect(self._relogin)
         self.ui.act_exit.triggered.connect(self.close)
         self.ui.act_conv.triggered.connect(self._open_converter)
+        self.ui.act_tags.triggered.connect(self._open_template_tags)
         self.ui.act_bkp.triggered.connect(self._open_backup)
         self.ui.act_aud.triggered.connect(self._open_audit)
         self.ui.act_man.triggered.connect(lambda: self._open_help(0))
@@ -145,6 +146,11 @@ class MainWindow(QMainWindow):
         self.ui.main_splitter.setStretchFactor(0, 3)
         self.ui.main_splitter.setStretchFactor(1, 1)
         self.ui.main_splitter.setSizes([930, 430])
+
+    def _open_template_tags(self):
+        """Открывает окно справочника тегов (спецслов) для шаблонов документов .docx."""
+        from sours.ui.template_tags_dialog import TemplateTagsDialog
+        TemplateTagsDialog(parent=self).exec_()
 
     def _toggle_right_planner(self):
         """Сворачивает или разворачивает вправо виджет ежедневного планирования."""

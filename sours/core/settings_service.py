@@ -11,8 +11,11 @@ Last_edit: 14.12.2026
 
 import json
 import re
+import shutil
 from pathlib import Path
 from typing import Dict, Any
+from docx.shared import Mm, Pt
+from docx.enum.section import WD_ORIENT
 
 from sours.core.app_config import AppConfig
 
@@ -141,3 +144,73 @@ class SettingsService:
         for sub in CASE_SUBFOLDERS:
             (root / sub).mkdir(parents=True, exist_ok=True)
         return root
+
+    @classmethod
+    def apply_to_docx(cls, doc, is_table_doc: bool = False) -> None:
+        """Применяет параметры страницы, полей, шрифта и кегля к документу Word (для таблиц кегль уменьшается)."""
+        s = cls.load()
+        page_size = s.get("page_size", "A4")
+        orient = s.get("orientation", "portrait")
+        m_left = float(s.get("margin_left_mm", 30.0))
+        m_right = float(s.get("margin_right_mm", 15.0))
+        m_top = float(s.get("margin_top_mm", 20.0))
+        m_bottom = float(s.get("margin_bottom_mm", 20.0))
+        font_name = s.get("font_name", "Times New Roman")
+        base_size = int(s.get("font_size_pt", 14))
+        table_size = max(10, base_size - 2) if is_table_doc else base_size
+
+        # Базовые размеры листа (в мм) для книжной ориентации
+        dims = {"A4": (210.0, 297.0), "A5": (148.0, 210.0), "Letter": (215.9, 279.4)}
+        w_mm, h_mm = dims.get(page_size, (210.0, 297.0))
+
+        for section in doc.sections:
+            if orient == "landscape":
+                section.orientation = WD_ORIENT.LANDSCAPE
+                section.page_width = Mm(h_mm)
+                section.page_height = Mm(w_mm)
+            else:
+                section.orientation = WD_ORIENT.PORTRAIT
+                section.page_width = Mm(w_mm)
+                section.page_height = Mm(h_mm)
+
+            section.left_margin = Mm(m_left)
+            section.right_margin = Mm(m_right)
+            section.top_margin = Mm(m_top)
+            section.bottom_margin = Mm(m_bottom)
+
+        # Настройка базового стиля Normal
+        normal_style = doc.styles["Normal"]
+        normal_style.font.name = font_name
+        normal_style.font.size = Pt(base_size)
+
+        # Применение выбранного шрифта и кегля ко всем абзацам и таблицам документа
+        for p in doc.paragraphs:
+            for r in p.runs:
+                r.font.name = font_name
+                r.font.size = Pt(base_size)
+
+        for tbl in doc.tables:
+            for row in tbl.rows:
+                for cell in row.cells:
+                    for p in cell.paragraphs:
+                        for r in p.runs:
+                            r.font.name = font_name
+                            r.font.size = Pt(table_size)
+
+    @classmethod
+    def copy_joined_case_folder(cls, main_case, joined_case) -> None:
+        """Копирует документы из каталога присоединённого УД в подкаталог основного дела (ст. 153 УПК РФ)."""
+
+        src_root = cls.ensure_case_tree(joined_case)
+        dst_root = cls.ensure_case_tree(main_case)
+        joined_tag = cls.sanitize_folder_name(getattr(joined_case, "case_number", "присоединённое"))
+        for sub_dir in src_root.iterdir():
+            if not sub_dir.is_dir():
+                continue
+            target_sub = dst_root / sub_dir.name
+            target_sub.mkdir(parents=True, exist_ok=True)
+            for f in sub_dir.iterdir():
+                if f.is_file():
+                    dst_file = target_sub / f"[УД_{joined_tag}]_{f.name}"
+                    if not dst_file.exists():
+                        shutil.copy2(str(f), str(dst_file))

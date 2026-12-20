@@ -16,7 +16,8 @@ class AppConfig:
     """Глобальная конфигурация путей, версии и констант АРМ Следователя (Дознавателя)."""
 
     APP_TITLE = "АРМ Следователя (Дознавателя)"
-    APP_VERSION = "1.0.1"
+    APP_VERSION = "1.0.2"
+    RELEASE_DATE = "14.12.2026"
     DEVELOPER_EMAIL = "andmoni@yandex.ru"
 
     BASE_DIR = (
@@ -34,9 +35,3 @@ class AppConfig:
     DEFAULT_PG_URL = "postgresql+psycopg2://arm_user:arm_pass@127.0.0.1:5432/arm_db"
 
     INACTIVITY_LOCK_MINUTES = 15
-
-    @classmethod
-    def ensure_directories(cls) -> None:
-        """Создаёт обязательные служебные каталоги приложения при запуске."""
-        for folder in (cls.DATA_DIR, cls.TEMPLATES_DIR, cls.LEGAL_LIBRARY_DIR, cls.ASSETS_DIR):
-            folder.mkdir(parents=True, exist_ok=True)

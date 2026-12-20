@@ -137,6 +137,7 @@
    <widget class="QMenu" name="menu_tools">
     <property name="title"><string>Инструменты</string></property>
     <addaction name="act_conv"/>
+    <addaction name="act_tags"/>
     <addaction name="act_bkp"/>
     <addaction name="act_aud"/>
    </widget>
@@ -153,6 +154,7 @@
   <action name="act_relogin"><property name="text"><string>🔒 Заблокировать экран / Сменить пользователя</string></property></action>
   <action name="act_exit"><property name="text"><string>🚪 Выход</string></property></action>
   <action name="act_conv"><property name="text"><string>🗣️ Конвертер показаний (1-е лицо → 3-е лицо)</string></property></action>
+  <action name="act_tags"><property name="text"><string>🏷️ Справочник тегов для шаблонов (.docx)</string></property></action>
   <action name="act_bkp"><property name="text"><string>🛡️ Резервное копирование БД (.armbak)</string></property></action>
   <action name="act_aud"><property name="text"><string>📜 Журнал аудита безопасности</string></property></action>
   <action name="act_man"><property name="text"><string>📖 О программе и руководство пользователя</string></property></action>

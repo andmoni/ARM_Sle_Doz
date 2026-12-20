@@ -320,9 +320,3 @@ class TestimonyConverter:
             f'font-size: {font_size}pt; line-height: 1.35; color: #0F172A;">{escaped}</div>'
         )
         return plain_result, html_result
-
-    @classmethod
-    def convert_to_third_person(cls, raw_text: str, gender: str = "M") -> str:
-        """Возвращает чистый преобразованный текст в 3-м лице (совместимый интерфейс)."""
-        plain, _ = cls.convert_with_rich(raw_text, gender=gender)
-        return plain

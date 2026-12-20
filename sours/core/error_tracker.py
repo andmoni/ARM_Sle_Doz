@@ -32,11 +32,6 @@ class ErrorTracker:
         sys.excepthook = cls._handle_exception
 
     @classmethod
-    def install_global_hook(cls) -> None:
-        """Совместимый псевдоним метода установки глобального перехватчика исключений."""
-        cls.install()
-
-    @classmethod
     def _handle_exception(cls, exc_type, exc_value, exc_tb) -> None:
         """Записывает трассировку ошибки в errors.log и предлагает пользователю отправить отчёт."""
         if issubclass(exc_type, (KeyboardInterrupt, RecursionError)):

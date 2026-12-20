@@ -33,7 +33,7 @@ from sours.services.inventory_service import InventoryService
 from sours.services.docx_helper import DocxHelper
 from sours.services.uk_jurisdiction_service import UkJurisdictionService
 from sours.ui.material_card_window_ui import Ui_MaterialCardWindow
-from sours.ui.ui_helpers import configure_table, open_file_in_os, bind_uk_selectors, attach_completer
+from sours.ui.ui_helpers import configure_table, open_file_in_os, bind_uk_selectors
 
 class MaterialCardWindow(QDialog):
     """Карточка материала проверки КУСП (ст. 144–148 УПК РФ) с планом проверки и описью документов."""
@@ -116,6 +116,7 @@ class MaterialCardWindow(QDialog):
         self.ui.btn_dn_inv.clicked.connect(lambda: self._move_inventory(1))
         self.ui.btn_inv_doc.clicked.connect(self._generate_inventory_docx)
         self.ui.inv_tbl.rows_reordered.connect(self._on_inventory_reordered)
+        self.ui.inv_tbl.doubleClicked.connect(self._edit_inventory_item)
 
         emp = self.current_user.employee
         ag = emp.department.agency_type if (emp and emp.department) else "ovd_investigation"
@@ -412,59 +413,30 @@ class MaterialCardWindow(QDialog):
         open_file_in_os(out_p)
 
     def _add_inventory_item(self):
-        """Открывает диалог добавления документа во внутреннюю опись материала КУСП."""
+        """Открывает единый диалог добавления документа в опись материала КУСП с автозаготовками."""
         if not self._require_saved():
             return
-        dlg = QDialog(self)
-        dlg.setWindowTitle(f"Добавление документа в опись КУСП № {self.material.kusp_number}")
-        dlg.resize(600, 280)
-        f = QFormLayout(dlg)
+        from sours.ui.inventory_dialog import InventoryItemDialog
+        dlg = InventoryItemDialog(
+            self.session, None, self.current_user.employee_id, material=self.material, parent=self
+        )
+        if dlg.exec_() == QDialog.Accepted:
+            self._reload_inventory()
 
-        titles = InventoryService.get_document_titles()
-        title_cb = QComboBox()
-        title_cb.setEditable(True)
-        title_cb.addItems([""] + titles)
-        attach_completer(title_cb.lineEdit(), titles)
-
-        dt_ed = QDateEdit(QDate.currentDate())
-        dt_ed.setCalendarPopup(True)
-        pages_sp = QSpinBox()
-        pages_sp.setRange(1, 250)
-        pages_sp.setValue(1)
-        pages_sp.setSuffix(" л.")
-        ref_ed = QLineEdit()
-
-        ok_b = QPushButton("💾 Добавить в опись")
-        ok_b.setObjectName("successBtn")
-        ok_b.clicked.connect(dlg.accept)
-
-        f.addRow("Наименование документа *:", title_cb)
-        f.addRow("Дата документа:", dt_ed)
-        f.addRow("Количество листов *:", pages_sp)
-        f.addRow("Примечание:", ref_ed)
-        f.addRow("", ok_b)
-
-        if dlg.exec_() == QDialog.Accepted and title_cb.currentText().strip():
-            pages = pages_sp.value()
-            vol, order, p_start = InventoryService.get_next_position(
-                self.session, None, pages, material_id=self.material.id
-            )
-            qd = dt_ed.date()
-            item = CaseInventory(
-                material_id=self.material.id,
-                volume_number=vol,
-                order_number=order,
-                document_title=title_cb.currentText().strip(),
-                document_date=date(qd.year(), qd.month(), qd.day()),
-                pages_count=pages,
-                page_start=p_start,
-                page_end=p_start + pages - 1,
-                reference_text=ref_ed.text().strip() or None,
-            )
-            self.session.add(item)
-            self.session.flush()
-            AuditLogger.log_create(self.session, item, self.current_user.employee_id)
-            self.session.commit()
+    def _edit_inventory_item(self):
+        """Открывает редактирование выделенной строки описи материала КУСП."""
+        row = self.ui.inv_tbl.currentRow()
+        if row < 0:
+            return
+        inv_id = self.ui.inv_tbl.item(row, 0).data(Qt.UserRole)
+        item = self.session.query(CaseInventory).filter(CaseInventory.id == inv_id).first()
+        if not item:
+            return
+        from sours.ui.inventory_dialog import InventoryItemDialog
+        dlg = InventoryItemDialog(
+            self.session, None, self.current_user.employee_id, edit_item=item, material=self.material, parent=self
+        )
+        if dlg.exec_() == QDialog.Accepted:
             self._reload_inventory()
 
     def _on_inventory_reordered(self, ordered_ids: list):

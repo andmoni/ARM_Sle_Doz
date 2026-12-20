@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ui version="4.0">
+ <class>DepartmentDialog</class>
+ <widget class="QDialog" name="DepartmentDialog">
+  <property name="geometry">
+   <rect><x>0</x><y>0</y><width>740</width><height>710</height></rect>
+  </property>
+  <property name="windowTitle"><string>Карточка подразделения / органа</string></property>
+  <layout class="QVBoxLayout" name="main_vbox">
+   <item>
+    <layout class="QFormLayout" name="f">
+     <item row="0" column="0"><widget class="QLabel" name="l_parent"><property name="text"><string>Вышестоящее подразделение:</string></property></widget></item>
+     <item row="0" column="1"><widget class="QComboBox" name="parent_cb"/></item>
+     <item row="1" column="0"><widget class="QLabel" name="l_name"><property name="text"><string>Полное наименование *:</string></property></widget></item>
+     <item row="1" column="1"><widget class="QLineEdit" name="name_ed"><property name="placeholderText"><string>Напр.: Управление Министерства внутренних дел РФ по городу Хабаровску</string></property></widget></item>
+     <item row="2" column="0"><widget class="QLabel" name="l_short"><property name="text"><string>Сокращённое наименование:</string></property></widget></item>
+     <item row="2" column="1"><widget class="QLineEdit" name="short_ed"><property name="placeholderText"><string>Напр.: УМВД России по г. Хабаровску</string></property></widget></item>
+     <item row="3" column="0"><widget class="QLabel" name="l_type"><property name="text"><string>Ведомственная принадлежность:</string></property></widget></item>
+     <item row="3" column="1"><widget class="QComboBox" name="type_cb"/></item>
+     <item row="4" column="0"><widget class="QLabel" name="l_chief"><property name="text"><string>Руководитель подразделения:</string></property></widget></item>
+     <item row="4" column="1"><widget class="QComboBox" name="chief_cb"/></item>
+     <item row="5" column="0"><widget class="QLabel" name="l_pros"><property name="text"><string>Закреплённая прокуратура:</string></property></widget></item>
+     <item row="5" column="1"><widget class="QComboBox" name="pros_cb"/></item>
+     <item row="6" column="0"><widget class="QLabel" name="l_court"><property name="text"><string>Закреплённый суд:</string></property></widget></item>
+     <item row="6" column="1"><widget class="QComboBox" name="court_cb"/></item>
+     <item row="7" column="0"><widget class="QLabel" name="l_addr"><property name="text"><string>Почтовый адрес:</string></property></widget></item>
+     <item row="7" column="1"><widget class="QLineEdit" name="addr_ed"><property name="placeholderText"><string>Индекс, субъект РФ, город, улица, дом...</string></property></widget></item>
+     <item row="8" column="0"><widget class="QLabel" name="l_phone"><property name="text"><string>Телефоны (ДЧ, канцелярия):</string></property></widget></item>
+     <item row="8" column="1"><widget class="QLineEdit" name="phone_ed"><property name="placeholderText"><string>Дежурная часть, приёмная, канцелярия...</string></property></widget></item>
+     <item row="9" column="0"><widget class="QLabel" name="l_email"><property name="text"><string>Электронная почта (E-mail):</string></property></widget></item>
+     <item row="9" column="1"><widget class="QLineEdit" name="email_ed"/></item>
+     <item row="10" column="0"><widget class="QLabel" name="l_web"><property name="text"><string>Официальный сайт в Интернет:</string></property></widget></item>
+     <item row="10" column="1"><widget class="QLineEdit" name="web_ed"/></item>
+     <item row="11" column="0"><widget class="QLabel" name="l_info"><property name="text"><string>Иная служебная информация:</string></property></widget></item>
+     <item row="11" column="1"><widget class="QTextEdit" name="info_ed"><property name="maximumSize"><size><width>16777215</width><height>60</height></size></property></widget></item>
+    </layout>
+   </item>
+   <item>
+    <widget class="QGroupBox" name="gb_stamp">
+     <property name="title"><string>Угловой штамп и бланк документа (ГОСТ Р 7.0.97-2016)</string></property>
+     <layout class="QVBoxLayout" name="v_stamp">
+      <item><widget class="QCheckBox" name="has_stamp_chk"><property name="text"><string>🏛️ Является самостоятельным органом (имеет собственный угловой штамп для подчинённых отделов)</string></property></widget></item>
+      <item>
+       <layout class="QHBoxLayout" name="emblem_row">
+        <item><widget class="QLabel" name="l_emb"><property name="text"><string>Геральдический знак:</string></property></widget></item>
+        <item><widget class="QLineEdit" name="emblem_ed"><property name="readOnly"><bool>true</bool></property><property name="placeholderText"><string>Файл эмблемы / герба не выбран (.png / .jpg)</string></property></widget></item>
+        <item><widget class="QPushButton" name="btn_emb_pick"><property name="text"><string>🖼️ Выбрать герб...</string></property></widget></item>
+        <item><widget class="QPushButton" name="btn_emb_clear"><property name="text"><string>✖ Очистить</string></property></widget></item>
+       </layout>
+      </item>
+      <item><widget class="QCheckBox" name="st_short_chk"><property name="checked"><bool>true</bool></property><property name="text"><string>Выводить сокращённое наименование органа в круглых скобках под полным наименованием</string></property></widget></item>
+      <item><widget class="QCheckBox" name="st_subdiv_chk"><property name="text"><string>Выводить наименование структурного подразделения сотрудника перед почтовым адресом</string></property></widget></item>
+      <item>
+       <layout class="QHBoxLayout" name="st_contacts_row">
+        <item><widget class="QCheckBox" name="st_web_chk"><property name="checked"><bool>true</bool></property><property name="text"><string>Выводить сайт</string></property></widget></item>
+        <item><widget class="QCheckBox" name="st_email_chk"><property name="checked"><bool>true</bool></property><property name="text"><string>Выводить E-mail</string></property></widget></item>
+        <item><widget class="QCheckBox" name="st_phone_chk"><property name="checked"><bool>true</bool></property><property name="text"><string>Выводить телефоны</string></property></widget></item>
+       </layout>
+      </item>
+     </layout>
+    </widget>
+   </item>
+   <item><widget class="QPushButton" name="ok_b"><property name="objectName"><string>successBtn</string></property><property name="text"><string>💾 Сохранить подразделение</string></property></widget></item>
+  </layout>
+ </widget>
+ <resources/>
+ <connections/>
+</ui>
