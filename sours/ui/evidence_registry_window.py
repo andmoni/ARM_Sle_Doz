@@ -4,16 +4,15 @@
 """
 =========================
 Created on 06.12.2026
-Last_edit: 12.12.2026
+Last_edit: 13.12.2026
 @author: andrej (andmoni@yandex.ru)
 =========================
 """
 
 from typing import Optional, Dict, Any
 from PyQt5.QtWidgets import (
-    QDialog, QVBoxLayout, QHBoxLayout, QFormLayout, QLabel, QComboBox,
-    QLineEdit, QTextEdit, QPushButton, QTableWidget, QTableWidgetItem,
-    QHeaderView, QAbstractItemView, QMessageBox
+    QDialog, QFormLayout, QComboBox, QLineEdit, QTextEdit, QPushButton,
+    QTableWidgetItem, QMessageBox
 )
 from PyQt5.QtCore import Qt
 
@@ -21,11 +20,14 @@ from sours.core.database_manager import DatabaseManager
 from sours.core.labels_ru import LabelsRu
 from sours.models.user import User
 from sours.services.participant_service import ParticipantAndEvidenceService, STORAGE_CATEGORY_LABELS
+from sours.ui.evidence_registry_window_ui import Ui_EvidenceRegistryWindow
+from sours.ui.ui_helpers import configure_table
 
 class EvidenceItemDialog(QDialog):
-    """Диалог приобщения вещественного доказательства / изъятого предмета."""
+    """Диалог приобщения вещественного доказательства / изъятого предмета по делу или КУСП."""
 
     def __init__(self, parent=None):
+        """Инициализирует диалог ввода атрибутов вещественного доказательства."""
         super().__init__(parent)
         self.result_data: Optional[Dict[str, Any]] = None
         self.setWindowTitle("Приобщение вещественного доказательства / изъятого предмета")
@@ -33,13 +35,15 @@ class EvidenceItemDialog(QDialog):
         self._init_ui()
 
     def _init_ui(self):
-        """Создаёт форму ввода наименования объекта, примет, категории хранения и статуса."""
+        """Создаёт форму ввода наименования объекта, примет, категории хранения и процессуального статуса."""
         f = QFormLayout(self)
+
         self.name_ed = QLineEdit()
         self.feat_ed = QTextEdit()
         self.feat_ed.setMaximumHeight(70)
         self.feat_ed.setPlaceholderText("Серийный номер, IMEI, цвет, габариты, упаковка...")
 
+        # Заполняем перечень мест хранения вещественных доказательств (ст. 82 УПК РФ)
         self.cat_cb = QComboBox()
         for k, v in STORAGE_CATEGORY_LABELS.items():
             self.cat_cb.addItem(v, k)
@@ -47,6 +51,7 @@ class EvidenceItemDialog(QDialog):
         self.loc_ed = QLineEdit()
         self.loc_ed.setPlaceholderText("№ квитанции КХВД / адрес стоянки / номер ячейки...")
 
+        # Заполняем перечень процессуальных статусов вещдока с русской локализацией
         self.st_cb = QComboBox()
         for st_code in ("attached", "returned", "destroyed", "transferred"):
             self.st_cb.addItem(LabelsRu.evidence_status(st_code), st_code)
@@ -63,7 +68,7 @@ class EvidenceItemDialog(QDialog):
         f.addRow("", ok_b)
 
     def _save(self):
-        """Проверяет заполнение наименования и возвращает словарь данных вещдока."""
+        """Проверяет заполнение наименования и формирует словарь атрибутов вещдока."""
         nm = self.name_ed.text().strip()
         if not nm:
             QMessageBox.warning(self, "Проверка", "Укажите наименование вещественного доказательства.")
@@ -81,77 +86,63 @@ class EvidenceRegistryWindow(QDialog):
     """Сквозной реестр вещественных доказательств подразделения (дела в производстве, архив и КУСП)."""
 
     def __init__(self, current_user: User, parent=None):
+        """Инициализирует сводный реестр вещдоков, настраивает фильтры и загружает записи."""
         super().__init__(parent)
+        self.ui = Ui_EvidenceRegistryWindow()
+        self.ui.setupUi(self)
         self.current_user = current_user
         self.session = DatabaseManager.instance().get_session()
-        self.setWindowTitle("📦 Сводный реестр вещественных доказательств отдела и архива")
-        self.resize(1140, 620)
-        self._init_ui()
+
+        # Фильтр по месту хранения
+        self.ui.cat_cb.addItem("Все места хранения", "all")
+        for k, v in STORAGE_CATEGORY_LABELS.items():
+            self.ui.cat_cb.addItem(v, k)
+        self.ui.cat_cb.currentIndexChanged.connect(self._reload)
+
+        # Фильтр по состоянию уголовного дела или архива
+        for label, code in (
+            ("Все дела и архив", "all"),
+            ("Только дела в производстве", "in_progress"),
+            ("Архивные / оконченные / приостановленные", "archive"),
+        ):
+            self.ui.scope_cb.addItem(label, code)
+        self.ui.scope_cb.currentIndexChanged.connect(self._reload)
+        self.ui.search_ed.textChanged.connect(self._reload)
+
+        # Настройка таблицы с автоматической шириной столбцов
+        configure_table(
+            self.ui.tbl,
+            ["№ УД / КУСП", "Состояние дела", "Наименование объекта", "Категория хранения", "Индивидуальные признаки", "Статус вещдока"],
+            stretch_col=2,
+        )
+        self.ui.tbl.doubleClicked.connect(self._open_case)
         self._reload()
 
-    def _init_ui(self):
-        """Создаёт фильтры по месту хранения, статусу дела и сквозному поиску по приметам."""
-        layout = QVBoxLayout(self)
-        top = QHBoxLayout()
-
-        self.cat_cb = QComboBox()
-        self.cat_cb.addItem("Все места хранения", "all")
-        for k, v in STORAGE_CATEGORY_LABELS.items():
-            self.cat_cb.addItem(v, k)
-        self.cat_cb.currentIndexChanged.connect(self._reload)
-
-        self.scope_cb = QComboBox()
-        self.scope_cb.addItem("Все дела и архив", "all")
-        self.scope_cb.addItem("Только дела в производстве", "in_progress")
-        self.scope_cb.addItem("Архивные / оконченные / приостановленные", "archive")
-        self.scope_cb.currentIndexChanged.connect(self._reload)
-
-        self.search_ed = QLineEdit()
-        self.search_ed.setPlaceholderText("Поиск по названию, IMEI, серийному номеру или № дела...")
-        self.search_ed.textChanged.connect(self._reload)
-
-        top.addWidget(QLabel("Место хранения:"))
-        top.addWidget(self.cat_cb)
-        top.addWidget(self.scope_cb)
-        top.addWidget(self.search_ed, stretch=1)
-        layout.addLayout(top)
-
-        self.tbl = QTableWidget(0, 6)
-        self.tbl.setHorizontalHeaderLabels([
-            "№ УД / КУСП", "Состояние дела", "Наименование объекта",
-            "Категория хранения", "Индивидуальные признаки", "Статус вещдока"
-        ])
-        self.tbl.horizontalHeader().setSectionResizeMode(2, QHeaderView.Stretch)
-        self.tbl.setEditTriggers(QAbstractItemView.NoEditTriggers)
-        self.tbl.setSelectionBehavior(QAbstractItemView.SelectRows)
-        self.tbl.doubleClicked.connect(self._open_case)
-        layout.addWidget(self.tbl)
-
     def _reload(self):
-        """Обновляет таблицу сводного реестра вещдоков с русскими наименованиями статусов."""
+        """Обновляет таблицу сводного реестра вещдоков по выбранным фильтрам и поисковому запросу."""
         rows = ParticipantAndEvidenceService.get_all_evidence_registry(
             self.session,
-            category_filter=self.cat_cb.currentData(),
-            scope_filter=self.scope_cb.currentData(),
-            search_text=self.search_ed.text(),
+            category_filter=self.ui.cat_cb.currentData(),
+            scope_filter=self.ui.scope_cb.currentData(),
+            search_text=self.ui.search_ed.text(),
         )
-        self.tbl.setRowCount(len(rows))
+        self.ui.tbl.setRowCount(len(rows))
         for r, it in enumerate(rows):
             c0 = QTableWidgetItem(it["case_number"])
             c0.setData(Qt.UserRole, it["case_id"])
             st_case = LabelsRu.case_status(it["case_status"]) if it["case_id"] else LabelsRu.material_status(it["case_status"])
-            self.tbl.setItem(r, 0, c0)
-            self.tbl.setItem(r, 1, QTableWidgetItem(st_case))
-            self.tbl.setItem(r, 2, QTableWidgetItem(it["item_name"]))
-            self.tbl.setItem(r, 3, QTableWidgetItem(it["storage_label"]))
-            self.tbl.setItem(r, 4, QTableWidgetItem(it["features"]))
-            self.tbl.setItem(r, 5, QTableWidgetItem(LabelsRu.evidence_status(it["status"])))
+            self.ui.tbl.setItem(r, 0, c0)
+            self.ui.tbl.setItem(r, 1, QTableWidgetItem(st_case))
+            self.ui.tbl.setItem(r, 2, QTableWidgetItem(it["item_name"]))
+            self.ui.tbl.setItem(r, 3, QTableWidgetItem(it["storage_label"]))
+            self.ui.tbl.setItem(r, 4, QTableWidgetItem(it["features"]))
+            self.ui.tbl.setItem(r, 5, QTableWidgetItem(LabelsRu.evidence_status(it["status"])))
 
     def _open_case(self):
-        """Открывает карточку связанного уголовного дела."""
-        row = self.tbl.currentRow()
+        """Открывает карточку связанного уголовного дела по двойному клику на строке."""
+        row = self.ui.tbl.currentRow()
         if row >= 0:
-            cid = self.tbl.item(row, 0).data(Qt.UserRole)
+            cid = self.ui.tbl.item(row, 0).data(Qt.UserRole)
             if cid:
                 from sours.ui.case_card_window import CaseCardWindow
                 CaseCardWindow(cid, self.current_user, parent=self).exec_()

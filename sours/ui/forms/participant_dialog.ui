@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ui version="4.0">
+ <class>ParticipantDialog</class>
+ <widget class="QDialog" name="ParticipantDialog">
+  <property name="geometry">
+   <rect><x>0</x><y>0</y><width>680</width><height>620</height></rect>
+  </property>
+  <property name="windowTitle"><string>Карточка участника</string></property>
+  <layout class="QVBoxLayout" name="main_layout">
+   <item>
+    <widget class="QGroupBox" name="parse_grp">
+     <property name="title"><string>Автозаполнение из текста справки ИБД-Ф / Роспаспорта</string></property>
+     <layout class="QVBoxLayout" name="pv">
+      <item><widget class="QTextEdit" name="raw_ed"><property name="maximumSize"><size><width>16777215</width><height>68</height></size></property><property name="placeholderText"><string>Вставьте неструктурированный текст справки (ФИО, дата рождения, паспорт, адрес, телефон)...</string></property></widget></item>
+      <item><widget class="QPushButton" name="btn_parse"><property name="text"><string>🪄 Распознать и заполнить поля анкеты</string></property></widget></item>
+     </layout>
+    </widget>
+   </item>
+   <item>
+    <layout class="QFormLayout" name="f">
+     <item row="0" column="0"><widget class="QLabel" name="lr"><property name="text"><string>Процессуальный статус *:</string></property></widget></item>
+     <item row="0" column="1"><widget class="QComboBox" name="role_cb"/></item>
+     <item row="1" column="1"><widget class="QCheckBox" name="legal_chk"><property name="text"><string>Юридическое лицо / организация</string></property></widget></item>
+     <item row="2" column="0"><widget class="QLabel" name="lf"><property name="text"><string>ФИО / Наименование *:</string></property></widget></item>
+     <item row="2" column="1"><widget class="QLineEdit" name="fio_ed"/></item>
+     <item row="3" column="0"><widget class="QLabel" name="lg"><property name="text"><string>Пол:</string></property></widget></item>
+     <item row="3" column="1"><widget class="QComboBox" name="gender_cb"/></item>
+     <item row="4" column="0"><widget class="QLabel" name="lbd"><property name="text"><string>Дата рождения:</string></property></widget></item>
+     <item row="4" column="1"><widget class="QDateEdit" name="bd_ed"><property name="calendarPopup"><bool>true</bool></property></widget></item>
+     <item row="5" column="1"><widget class="QCheckBox" name="no_bd_chk"><property name="text"><string>Дата рождения не установлена</string></property></widget></item>
+     <item row="6" column="0"><widget class="QLabel" name="lbp"><property name="text"><string>Место рождения:</string></property></widget></item>
+     <item row="6" column="1"><widget class="QLineEdit" name="bplace_ed"/></item>
+     <item row="7" column="0"><widget class="QLabel" name="lcit"><property name="text"><string>Гражданство:</string></property></widget></item>
+     <item row="7" column="1"><widget class="QLineEdit" name="cit_ed"><property name="text"><string>Российская Федерация</string></property></widget></item>
+     <item row="8" column="0"><widget class="QLabel" name="lreg"><property name="text"><string>Адрес регистрации:</string></property></widget></item>
+     <item row="8" column="1"><widget class="QLineEdit" name="reg_ed"/></item>
+     <item row="9" column="0"><widget class="QLabel" name="lact"><property name="text"><string>Адрес проживания:</string></property></widget></item>
+     <item row="9" column="1"><widget class="QLineEdit" name="act_ed"/></item>
+     <item row="10" column="0"><widget class="QLabel" name="lph"><property name="text"><string>Телефоны:</string></property></widget></item>
+     <item row="10" column="1"><widget class="QLineEdit" name="phone_ed"/></item>
+     <item row="11" column="0"><widget class="QLabel" name="ldoc"><property name="text"><string>Паспорт / документ:</string></property></widget></item>
+     <item row="11" column="1"><widget class="QLineEdit" name="doc_ed"/></item>
+     <item row="12" column="0"><widget class="QLabel" name="lwk"><property name="text"><string>Место работы / учёбы:</string></property></widget></item>
+     <item row="12" column="1"><widget class="QLineEdit" name="work_ed"/></item>
+     <item row="13" column="0"><widget class="QLabel" name="lcr"><property name="text"><string>Сведения о судимости:</string></property></widget></item>
+     <item row="13" column="1"><widget class="QLineEdit" name="crim_ed"><property name="text"><string>Ранее не судим</string></property></widget></item>
+     <item row="14" column="0"><widget class="QLabel" name="lms"><property name="text"><string>Мера пресечения:</string></property></widget></item>
+     <item row="14" column="1"><widget class="QComboBox" name="meas_cb"><property name="editable"><bool>true</bool></property></widget></item>
+     <item row="15" column="1"><widget class="QCheckBox" name="has_meas_dl_chk"><property name="text"><string>Контролировать срок меры пресечения (стража / домашний арест)</string></property></widget></item>
+     <item row="16" column="0"><widget class="QLabel" name="lmdl"><property name="text"><string>Срок меры пресечения до:</string></property></widget></item>
+     <item row="16" column="1"><widget class="QDateEdit" name="meas_dl_ed"><property name="calendarPopup"><bool>true</bool></property></widget></item>
+    </layout>
+   </item>
+   <item>
+    <layout class="QHBoxLayout" name="btns">
+     <item><widget class="QPushButton" name="btn_copy"><property name="text"><string>📋 Скопировать анкету для протокола</string></property></widget></item>
+     <item><spacer name="spb"><property name="orientation"><enum>Qt::Horizontal</enum></property></spacer></item>
+     <item><widget class="QPushButton" name="btn_ok"><property name="objectName"><string>successBtn</string></property><property name="text"><string>💾 Сохранить участника</string></property></widget></item>
+    </layout>
+   </item>
+  </layout>
+ </widget>
+ <resources/>
+ <connections/>
+</ui>
+

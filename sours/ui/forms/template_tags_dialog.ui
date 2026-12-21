@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ui version="4.0">
+ <class>TemplateTagsDialog</class>
+ <widget class="QDialog" name="TemplateTagsDialog">
+  <property name="geometry">
+   <rect><x>0</x><y>0</y><width>980</width><height>620</height></rect>
+  </property>
+  <property name="windowTitle"><string>🏷️ Справочник тегов (спецслов) для шаблонов документов (.docx)</string></property>
+  <layout class="QVBoxLayout" name="main_layout">
+   <item>
+    <widget class="QLabel" name="hint_lbl">
+     <property name="text"><string>Вставляйте теги вида &lt;b&gt;{{ tag_name }}&lt;/b&gt; в файлы шаблонов &lt;b&gt;templates/*.docx&lt;/b&gt;. Двойной клик по строке или кнопка ниже копируют тег в буфер обмена.</string></property>
+     <property name="wordWrap"><bool>true</bool></property>
+    </widget>
+   </item>
+   <item>
+    <layout class="QHBoxLayout" name="filter_bar">
+     <item><widget class="QLabel" name="lbl_cat"><property name="text"><string>Раздел:</string></property></widget></item>
+     <item><widget class="QComboBox" name="cat_cb"/></item>
+     <item><widget class="QLineEdit" name="search_ed"><property name="placeholderText"><string>Поиск по тегу, описанию или примеру значения...</string></property></widget></item>
+     <item><widget class="QPushButton" name="btn_copy"><property name="objectName"><string>primaryBtn</string></property><property name="text"><string>📋 Скопировать тег</string></property></widget></item>
+    </layout>
+   </item>
+   <item><widget class="QTableWidget" name="tbl"/></item>
+   <item>
+    <layout class="QHBoxLayout" name="bottom_bar">
+     <item><widget class="QLabel" name="status_lbl"><property name="text"><string>Всего доступно тегов: 0</string></property></widget></item>
+     <item><spacer name="sp_b"><property name="orientation"><enum>Qt::Horizontal</enum></property></spacer></item>
+     <item><widget class="QPushButton" name="btn_close"><property name="text"><string>Закрыть</string></property></widget></item>
+    </layout>
+   </item>
+  </layout>
+ </widget>
+ <resources/>
+ <connections/>
+</ui>

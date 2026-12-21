@@ -12,10 +12,9 @@ Last_edit: 11.12.2026
 import hashlib
 import hmac
 import os
-from typing import Optional, Tuple, Dict, Any
+from typing import Optional, Tuple
 from sqlalchemy.orm import Session
 
-from sours.core.audit_logger import AuditLogger
 from sours.models.user import User
 from sours.models.employee import Employee
 
@@ -95,39 +94,46 @@ class AuthService:
         return user, "OK"
 
     @classmethod
-    def register_user(
-        cls,
-        session: Session,
-        login: str,
-        password: str,
-        role: str,
-        new_emp_data: Dict[str, Any],
-    ) -> Tuple[bool, str]:
-        """Регистрирует нового сотрудника и его учётную запись (ожидает активации администратором)."""
-        clean_login = (login or "").strip()
-        if len(clean_login) < 3:
-            return False, "Логин должен содержать не менее 3 символов."
-        if len(password or "") < 4:
-            return False, "Пароль должен содержать не менее 4 символов."
+    def register_employee_user(cls, session, data: dict) -> tuple[bool, str]:
+        """Создаёт карточку сотрудника и учётную запись пользователя (ожидает активации руководителем)."""
+        from sours.models.employee import Employee
+        from sours.models.user import User
 
-        exists = session.query(User).filter(User.login == clean_login).first()
+        login = (data.get("login") or "").strip()
+        password = data.get("password") or ""
+        if not login or not password:
+            return False, "Логин и пароль не могут быть пустыми."
+
+        exists = (
+            session.query(User)
+            .filter(User.login == login, User.is_deleted.is_(False))
+            .first()
+        )
         if exists:
-            return False, f"Логин «{clean_login}» уже занят."
+            return False, f"Логин «{login}» уже занят другим пользователем."
 
-        emp = Employee(**new_emp_data)
+        emp = Employee(
+            last_name=(data.get("last_name") or "").strip() or "Без фамилии",
+            first_name=(data.get("first_name") or "").strip(),
+            middle_name=(data.get("middle_name") or "").strip(),
+            position=(data.get("position") or "следователь").strip(),
+            rank=(data.get("rank") or "").strip() or None,
+            department_id=data.get("department_id"),
+        )
         session.add(emp)
         session.flush()
 
         user = User(
-            login=clean_login,
+            login=login,
             password_hash=cls.hash_password(password),
-            role=role,
-            is_active=False,
+            role=data.get("role") or "investigator",
             employee_id=emp.id,
+            is_active=False,
         )
         session.add(user)
-        session.flush()
-        AuditLogger.log_create(session, emp, emp.id)
-        AuditLogger.log_create(session, user, emp.id)
         session.commit()
-        return True, "Заявка на регистрацию принята. Обратитесь к администратору для активации учётной записи."
+        return (
+            True,
+            f"Сотрудник {emp.full_name} зарегистрирован. "
+            "Учётная запись ожидает активации руководителем СО / ОД или администратором.",
+        )

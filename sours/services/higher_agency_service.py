@@ -9,38 +9,29 @@ Last_edit: 12.12.2026
 =========================
 """
 
-import base64
 import hashlib
 import json
-import os
 from datetime import datetime, date
 from pathlib import Path
 from typing import Dict, Any, List, Tuple
-from cryptography.fernet import Fernet
-from cryptography.hazmat.primitives import hashes
-from cryptography.hazmat.primitives.kdf.pbkdf2 import PBKDF2HMAC
 from sqlalchemy import inspect
 from sqlalchemy.orm import Session
 
 from sours.core.audit_logger import AuditLogger
+from sours.core.crypto_helper import CryptoHelper
 from sours.core.database_manager import SYNC_MODELS, DatabaseManager
 from sours.models.user import User
 
 class HigherAgencySyncService:
     """Пересылка базы дел, материалов КУСП и вещдоков подразделения в вышестоящий орган."""
 
-    @staticmethod
-    def _derive_fernet(password: str, salt: bytes) -> Fernet:
-        """Вырабатывает криптографический ключ AES-256 (Fernet) из пароля и соли."""
-        kdf = PBKDF2HMAC(algorithm=hashes.SHA256(), length=32, salt=salt, iterations=200_000)
-        return Fernet(base64.urlsafe_b64encode(kdf.derive(password.encode("utf-8"))))
+    MAGIC = b"ARMPKG01"
 
     @staticmethod
     def _serialize_record(obj: Any) -> Dict[str, Any]:
         """Преобразует ORM-объект в JSON-совместимый словарь атрибутов."""
-        mapper = inspect(obj.__class__)
         row = {}
-        for col in mapper.column_attrs:
+        for col in inspect(obj.__class__).column_attrs:
             key = col.key
             if key == "password_hash":
                 row[key] = "EXTERNAL_LOCKED"
@@ -60,13 +51,33 @@ class HigherAgencySyncService:
         res = {}
         for k, v in row.items():
             if isinstance(v, dict) and "__type__" in v:
-                if v["__type__"] == "datetime":
-                    res[k] = datetime.fromisoformat(v["val"])
-                elif v["__type__"] == "date":
-                    res[k] = date.fromisoformat(v["val"])
+                res[k] = datetime.fromisoformat(v["val"]) if v["__type__"] == "datetime" else date.fromisoformat(v["val"])
             else:
                 res[k] = v
         return res
+
+    @classmethod
+    def _upsert_tables(cls, target_session: Session, tables_dump: Dict[str, List[Dict[str, Any]]]) -> Dict[str, int]:
+        """Выполняет слияние (upsert) записей всех синхронизируемых таблиц в целевую сессию БД."""
+        counts: Dict[str, int] = {}
+        for model in SYNC_MODELS:
+            t_name = model.__tablename__
+            rows = tables_dump.get(t_name) or []
+            cnt = 0
+            for raw_row in rows:
+                data = cls._deserialize_record(raw_row)
+                obj_id = data.get("id")
+                existing = target_session.query(model).filter(model.id == obj_id).first() if obj_id else None
+                if existing:
+                    for k, v in data.items():
+                        if k == "id" or (k == "password_hash" and v == "EXTERNAL_LOCKED"):
+                            continue
+                        setattr(existing, k, v)
+                else:
+                    target_session.add(model(**data))
+                cnt += 1
+            counts[t_name] = cnt
+        return counts
 
     @classmethod
     def export_encrypted_package(
@@ -79,17 +90,12 @@ class HigherAgencySyncService:
         """Формирует зашифрованный пакет (.armpkg, AES-256) для отправки в вышестоящий орган."""
         emp = current_user.employee
         dept = emp.department if emp else None
-        tables_dump: Dict[str, List[Dict[str, Any]]] = {}
-        stats_counts: Dict[str, int] = {}
-
-        for model in SYNC_MODELS:
-            t_name = model.__tablename__
-            rows = session.query(model).all()
-            tables_dump[t_name] = [cls._serialize_record(r) for r in rows]
-            stats_counts[t_name] = len(rows)
-
-        raw_json = json.dumps(tables_dump, ensure_ascii=False).encode("utf-8")
-        digest = hashlib.sha256(raw_json).hexdigest()
+        tables_dump = {
+            m.__tablename__: [cls._serialize_record(r) for r in session.query(m).all()]
+            for m in SYNC_MODELS
+        }
+        stats_counts = {k: len(v) for k, v in tables_dump.items()}
+        digest = hashlib.sha256(json.dumps(tables_dump, ensure_ascii=False).encode("utf-8")).hexdigest()
 
         envelope = {
             "format": "ARM_HIGHER_AGENCY_PKG_V1",
@@ -100,15 +106,11 @@ class HigherAgencySyncService:
             "sha256": digest,
             "tables": tables_dump,
         }
-
-        salt = os.urandom(16)
-        fernet = cls._derive_fernet(password, salt)
-        encrypted_blob = fernet.encrypt(json.dumps(envelope, ensure_ascii=False).encode("utf-8"))
-
+        encrypted_blob = CryptoHelper.encrypt_bytes(
+            json.dumps(envelope, ensure_ascii=False).encode("utf-8"), password, cls.MAGIC
+        )
         output_path.parent.mkdir(parents=True, exist_ok=True)
-        with open(output_path, "wb") as f:
-            f.write(b"ARMPKG01" + salt + encrypted_blob)
-
+        output_path.write_bytes(encrypted_blob)
         return output_path, stats_counts
 
     @classmethod
@@ -120,43 +122,21 @@ class HigherAgencySyncService:
         password: str,
     ) -> Tuple[Dict[str, Any], Dict[str, int]]:
         """Расшифровывает и загружает пакет (.armpkg) из подразделения в базу вышестоящего органа."""
-        raw_bytes = Path(package_path).read_bytes()
-        if not raw_bytes.startswith(b"ARMPKG01") or not (len(raw_bytes) >= 25):
-            raise ValueError("Неверный формат файла пакета (.armpkg).")
+        decrypted = CryptoHelper.decrypt_bytes(
+            Path(package_path).read_bytes(),
+            password,
+            cls.MAGIC,
+            "Неверный пароль или повреждён зашифрованный пакет.",
+        ).decode("utf-8")
 
-        salt = raw_bytes[8:24]
-        fernet = cls._derive_fernet(password, salt)
-        try:
-            decrypted_json = fernet.decrypt(raw_bytes[24:]).decode("utf-8")
-        except Exception as exc:
-            raise ValueError("Неверный пароль или повреждён зашифрованный пакет.") from exc
-
-        envelope = json.loads(decrypted_json)
+        envelope = json.loads(decrypted)
         tables_dump = envelope.get("tables") or {}
         expected_hash = envelope.get("sha256")
         actual_hash = hashlib.sha256(json.dumps(tables_dump, ensure_ascii=False).encode("utf-8")).hexdigest()
         if expected_hash and actual_hash != expected_hash:
             raise ValueError("Контрольная сумма SHA-256 пакета не совпадает — данные повреждены.")
 
-        imported_counts: Dict[str, int] = {}
-        for model in SYNC_MODELS:
-            t_name = model.__tablename__
-            rows = tables_dump.get(t_name) or []
-            count = 0
-            for raw_row in rows:
-                data = cls._deserialize_record(raw_row)
-                obj_id = data.get("id")
-                existing = session.query(model).filter(model.id == obj_id).first() if obj_id else None
-                if existing:
-                    for k, v in data.items():
-                        if k == "id" or (k == "password_hash" and v == "EXTERNAL_LOCKED"):
-                            continue
-                        setattr(existing, k, v)
-                else:
-                    session.add(model(**data))
-                count += 1
-            imported_counts[t_name] = count
-
+        imported_counts = cls._upsert_tables(session, tables_dump)
         session.flush()
         AuditLogger.log_action(
             session,
@@ -179,27 +159,12 @@ class HigherAgencySyncService:
         remote_db = DatabaseManager(pg_url)
         remote_db.init_db()
         remote_session = remote_db.get_session()
-        pushed_counts: Dict[str, int] = {}
-
         try:
-            for model in SYNC_MODELS:
-                t_name = model.__tablename__
-                rows = source_session.query(model).all()
-                count = 0
-                for src_obj in rows:
-                    deserialized = cls._deserialize_record(cls._serialize_record(src_obj))
-                    obj_id = deserialized.get("id")
-                    existing = remote_session.query(model).filter(model.id == obj_id).first() if obj_id else None
-                    if existing:
-                        for k, v in deserialized.items():
-                            if k == "id" or (k == "password_hash" and v == "EXTERNAL_LOCKED"):
-                                continue
-                            setattr(existing, k, v)
-                    else:
-                        remote_session.add(model(**deserialized))
-                    count += 1
-                pushed_counts[t_name] = count
-
+            tables_dump = {
+                m.__tablename__: [cls._serialize_record(r) for r in source_session.query(m).all()]
+                for m in SYNC_MODELS
+            }
+            pushed_counts = cls._upsert_tables(remote_session, tables_dump)
             remote_session.commit()
             AuditLogger.log_action(
                 source_session,

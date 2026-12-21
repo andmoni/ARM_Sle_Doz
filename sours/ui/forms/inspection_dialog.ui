@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ui version="4.0">
+ <class>InspectionDialog</class>
+ <widget class="QDialog" name="InspectionDialog">
+  <property name="geometry">
+   <rect><x>0</x><y>0</y><width>540</width><height>320</height></rect>
+  </property>
+  <property name="windowTitle"><string>Протокол следственного осмотра (ст. 176–178 УПК РФ)</string></property>
+  <layout class="QFormLayout" name="f">
+   <item row="0" column="0"><widget class="QLabel" name="lt"><property name="text"><string>Вид осмотра *:</string></property></widget></item>
+   <item row="0" column="1"><widget class="QComboBox" name="type_cb"><property name="editable"><bool>true</bool></property></widget></item>
+   <item row="1" column="0"><widget class="QLabel" name="ld"><property name="text"><string>Дата и время:</string></property></widget></item>
+   <item row="1" column="1"><widget class="QDateTimeEdit" name="dt_ed"><property name="calendarPopup"><bool>true</bool></property></widget></item>
+   <item row="2" column="0"><widget class="QLabel" name="ll"><property name="text"><string>Место проведения *:</string></property></widget></item>
+   <item row="2" column="1"><widget class="QLineEdit" name="loc_ed"/></item>
+   <item row="3" column="0"><widget class="QLabel" name="la"><property name="text"><string>Понятые / тех. средства:</string></property></widget></item>
+   <item row="3" column="1"><widget class="QLineEdit" name="att_ed"><property name="placeholderText"><string>ФИО понятых либо «с применением фотофиксации (ч. 1.1 ст. 170 УПК РФ)»</string></property></widget></item>
+   <item row="4" column="0"><widget class="QLabel" name="ls"><property name="text"><string>Участие специалиста:</string></property></widget></item>
+   <item row="4" column="1"><widget class="QLineEdit" name="spec_ed"/></item>
+   <item row="5" column="0"><widget class="QLabel" name="lr"><property name="text"><string>Ход и результаты:</string></property></widget></item>
+   <item row="5" column="1"><widget class="QTextEdit" name="sum_ed"><property name="maximumSize"><size><width>16777215</width><height>90</height></size></property></widget></item>
+   <item row="6" column="1"><widget class="QPushButton" name="ok_b"><property name="objectName"><string>successBtn</string></property><property name="text"><string>💾 Сохранить протокол осмотра</string></property></widget></item>
+  </layout>
+ </widget>
+ <resources/>
+ <connections/>
+</ui>

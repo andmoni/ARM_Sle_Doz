@@ -17,8 +17,13 @@ class InventoryTableWidget(QTableWidget):
 
     rows_reordered = pyqtSignal(list)
 
-    def __init__(self, rows: int = 0, cols: int = 6, parent=None):
-        super().__init__(rows, cols, parent)
+    def __init__(self, *args, **kwargs):
+        """Инициализирует таблицу описи с поддержкой вызовов QTableWidget(parent) и QTableWidget(rows, cols, parent)."""
+        if len(args) == 1 and not isinstance(args[0], int):
+            super().__init__(args[0], **kwargs)
+        else:
+            super().__init__(*args, **kwargs)
+
         self.setDragEnabled(True)
         self.setAcceptDrops(True)
         self.viewport().setAcceptDrops(True)

@@ -21,7 +21,6 @@ from sours.models.crime_episode import CrimeEpisode
 from sours.models.case_decision import CaseDecision
 from sours.models.case_group import CaseGroup
 from sours.models.work_plan import WorkPlan
-from sours.models.supervisor_instruction import SupervisorInstruction
 from sours.models.inspection_material import InspectionMaterial
 from sours.services.deadline_calculator import DeadlineCalculator
 from sours.services.uk_jurisdiction_service import UkJurisdictionService
@@ -156,20 +155,6 @@ class CaseService:
         session.commit()
         SettingsService.ensure_case_tree(new_case)
         return new_case
-
-    @staticmethod
-    def save_case(
-        session: Session,
-        case: CriminalCase,
-        data: Dict[str, Any],
-        employee_id: Optional[str],
-    ) -> CriminalCase:
-        """Обновляет реквизиты уголовного дела, включая показатели материального ущерба и возмещения."""
-        for k, v in data.items():
-            setattr(case, k, v)
-        AuditLogger.log_update(session, case, employee_id, case.id)
-        session.commit()
-        return case
 
     @staticmethod
     def add_episode(
@@ -349,125 +334,6 @@ class CaseService:
         if auto_commit:
             session.commit()
 
-    @classmethod
-    def sync_work_plan_for_participant(
-        cls,
-        session: Session,
-        case: CriminalCase,
-        participant: Any,
-        employee_id: Optional[str],
-    ) -> int:
-        """Добавляет мероприятия в план расследования при появлении нового потерпевшего, свидетеля или фигуранта."""
-        if not participant or getattr(participant, "is_deleted", False):
-            return 0
-
-        role = getattr(participant, "role_type", "")
-        fio = (getattr(participant, "full_name", "") or "").strip()
-        if not fio or role not in ("victim", "witness", "suspect", "accused"):
-            return 0
-
-        now_dt = datetime.now()
-        deadline_d = case.current_deadline or (now_dt.date() + timedelta(days=30))
-        deadline_dt = datetime.combine(deadline_d, now_dt.time())
-
-        def clamp_dt(target_dt: datetime) -> datetime:
-            return max(now_dt, min(deadline_dt, target_dt))
-
-        active_plans = [wp for wp in case.work_plans if not wp.is_deleted]
-        existing_titles = {wp.action_title.strip().lower() for wp in active_plans}
-
-        placeholder_prefixes = {
-            "victim": ("признать потерпевшим ____", "допросить потерпевшего ____"),
-            "witness": ("допросить свидетеля ____",),
-        }
-        for wp in active_plans:
-            if wp.action_title.strip().lower() in placeholder_prefixes.get(role, ()):
-                wp.is_deleted = True
-
-        candidates: List[tuple[str, datetime]] = []
-        if role == "victim":
-            candidates.extend([
-                (f"Признать потерпевшим {fio}", clamp_dt(now_dt)),
-                (f"Допросить потерпевшего {fio}", clamp_dt(now_dt + timedelta(days=3))),
-            ])
-        elif role == "witness":
-            candidates.append((f"Допросить свидетеля {fio}", clamp_dt(now_dt + timedelta(days=5))))
-        elif role in ("suspect", "accused"):
-            candidates.extend([
-                (f"Допросить подозреваемого {fio}", clamp_dt(now_dt)),
-                (f"Избрать меру пресечения в отношении {fio}", clamp_dt(now_dt + timedelta(days=1))),
-                (f"Составить обвинение в отношении {fio}", clamp_dt(now_dt + timedelta(days=7))),
-                (f"Предъявить обвинение и допросить обвиняемым {fio}", clamp_dt(now_dt + timedelta(days=8))),
-            ])
-            ending_items = [
-                ("Выполнить требования ст. 215 УПК РФ", clamp_dt(deadline_dt - timedelta(days=10))),
-                ("Выполнить требования ст. 216 УПК РФ", clamp_dt(deadline_dt - timedelta(days=9))),
-                ("Выполнить требования ст. 217 УПК РФ", clamp_dt(deadline_dt - timedelta(days=7))),
-                ("Составить обвинительное заключение (акт)", clamp_dt(deadline_dt - timedelta(days=5))),
-            ]
-            for end_title, end_dt in ending_items:
-                if end_title.lower() not in existing_titles:
-                    candidates.append((end_title, end_dt))
-
-        added = 0
-        for title, sched_dt in candidates:
-            if title.lower() in existing_titles:
-                continue
-            wp = WorkPlan(
-                case_id=case.id,
-                action_title=title,
-                scheduled_datetime=sched_dt,
-                duration_minutes=60,
-                assignee_id=employee_id or case.lead_investigator_id,
-                participant_id=participant.id,
-                is_completed=False,
-            )
-            session.add(wp)
-            session.flush()
-            AuditLogger.log_create(session, wp, employee_id, case.id)
-            existing_titles.add(title.lower())
-            added += 1
-
-        if added > 0:
-            session.commit()
-        return added
-
-    @staticmethod
-    def add_supervisor_instruction(
-        session: Session,
-        case: CriminalCase,
-        instruction_text: str,
-        due_date: date,
-        author_id: Optional[str],
-    ) -> SupervisorInstruction:
-        """Регистрирует указание руководителя/прокурора и ставит его в план расследования следователя."""
-        sched_dt = datetime.combine(due_date, datetime.min.time()).replace(hour=10)
-        wp = WorkPlan(
-            case_id=case.id,
-            action_title=f"[Указание руководителя] {instruction_text.strip()}",
-            scheduled_datetime=sched_dt,
-            duration_minutes=60,
-            assignee_id=case.lead_investigator_id,
-            is_completed=False,
-        )
-        session.add(wp)
-        session.flush()
-
-        instr = SupervisorInstruction(
-            case_id=case.id,
-            author_id=author_id,
-            assignee_id=case.lead_investigator_id,
-            instruction_text=instruction_text.strip(),
-            due_date=due_date,
-            is_completed=False,
-            work_plan_id=wp.id,
-        )
-        session.add(instr)
-        session.flush()
-        AuditLogger.log_create(session, instr, author_id, case.id)
-        session.commit()
-        return instr
-
     @staticmethod
     def global_search(session: Session, query: str) -> List[Dict[str, Any]]:
         """Выполняет сквозной поиск по УД в производстве, архиву, материалам КУСП, участникам и вещдокам."""
@@ -518,3 +384,42 @@ class CaseService:
                     "summary": m.summary or "",
                 })
         return results
+
+    @staticmethod
+    def update_case_main(session, case, payload: dict, employee_id: str | None) -> None:
+        """Обновляет основные реквизиты уголовного дела и показатели возмещения ущерба."""
+        for field in (
+            "case_number",
+            "initiation_datetime",
+            "initiation_place",
+            "investigation_form",
+            "is_urgent_157",
+            "initiation_grounds",
+            "short_summary",
+            "full_plot",
+            "damage_amount",
+            "suspended_operations_amount",
+            "seized_property_amount",
+            "compensated_damage_amount",
+        ):
+            if field in payload:
+                setattr(case, field, payload[field])
+        AuditLogger.log_update(session, case, employee_id, case.id)
+        session.commit()
+
+    @staticmethod
+    def transfer_case_by_jurisdiction(session, case, notes: str, employee_id: str | None) -> None:
+        """Оформляет направление уголовного дела по подследственности (ст. 152, ч. 3 ст. 157 УПК РФ)."""
+        case.status = "transferred"
+        dec = CaseDecision(
+            case_id=case.id,
+            decision_type="transferred_jurisdiction",
+            decision_date=date.today(),
+            grounds_article="ч. 3 ст. 157 УПК РФ",
+            notes=notes,
+        )
+        session.add(dec)
+        session.flush()
+        AuditLogger.log_create(session, dec, employee_id, case.id)
+        AuditLogger.log_update(session, case, employee_id, case.id)
+        session.commit()

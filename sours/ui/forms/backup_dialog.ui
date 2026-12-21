@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ui version="4.0">
+ <class>BackupDialog</class>
+ <widget class="QDialog" name="BackupDialog">
+  <property name="geometry">
+   <rect><x>0</x><y>0</y><width>560</width><height>320</height></rect>
+  </property>
+  <property name="windowTitle"><string>🛡️ Резервное копирование и восстановление базы данных (.armbak)</string></property>
+  <layout class="QVBoxLayout" name="main_layout">
+   <item>
+    <widget class="QGroupBox" name="grp_exp">
+     <property name="title"><string>1. Создание зашифрованной резервной копии (AES-256)</string></property>
+     <layout class="QFormLayout" name="f1">
+      <item row="0" column="0"><widget class="QLabel" name="lp1"><property name="text"><string>Пароль архива *:</string></property></widget></item>
+      <item row="0" column="1"><widget class="QLineEdit" name="exp_pass"><property name="echoMode"><enum>QLineEdit::Password</enum></property><property name="placeholderText"><string>Придумайте пароль для защиты архива...</string></property></widget></item>
+      <item row="1" column="1"><widget class="QPushButton" name="btn_exp"><property name="objectName"><string>primaryBtn</string></property><property name="text"><string>💾 Создать резервную копию (.armbak)</string></property></widget></item>
+     </layout>
+    </widget>
+   </item>
+   <item>
+    <widget class="QGroupBox" name="grp_imp">
+     <property name="title"><string>2. Восстановление базы данных из архива (.armbak)</string></property>
+     <layout class="QFormLayout" name="f2">
+      <item row="0" column="0"><widget class="QLabel" name="lp2"><property name="text"><string>Пароль архива *:</string></property></widget></item>
+      <item row="0" column="1"><widget class="QLineEdit" name="imp_pass"><property name="echoMode"><enum>QLineEdit::Password</enum></property><property name="placeholderText"><string>Введите пароль от архива...</string></property></widget></item>
+      <item row="1" column="1"><widget class="QPushButton" name="btn_imp"><property name="objectName"><string>successBtn</string></property><property name="text"><string>🔄 Выбрать файл и восстановить БД</string></property></widget></item>
+     </layout>
+    </widget>
+   </item>
+  </layout>
+ </widget>
+ <resources/>
+ <connections/>
+</ui>

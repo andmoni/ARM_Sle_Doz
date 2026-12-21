@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ui version="4.0">
+ <class>StatsBoardWindow</class>
+ <widget class="QDialog" name="StatsBoardWindow">
+  <property name="geometry">
+   <rect><x>0</x><y>0</y><width>1280</width><height>740</height></rect>
+  </property>
+  <property name="windowTitle"><string>📊 Отчётная доска руководителя и аналитика подразделения</string></property>
+  <layout class="QVBoxLayout" name="main_layout">
+   <item>
+    <layout class="QHBoxLayout" name="top_bar">
+     <item><widget class="QLabel" name="ly"><property name="text"><string>Отчётный год:</string></property></widget></item>
+     <item><widget class="QSpinBox" name="year_sp"/></item>
+     <item><widget class="QLabel" name="lf"><property name="text"><string>Форма:</string></property></widget></item>
+     <item><widget class="QComboBox" name="form_cb"/></item>
+     <item><widget class="QLabel" name="ld"><property name="text"><string>Подразделение:</string></property></widget></item>
+     <item><widget class="QComboBox" name="dept_cb"/></item>
+     <item><widget class="QPushButton" name="btn_export"><property name="objectName"><string>successBtn</string></property><property name="text"><string>📄 Выгрузить текущую таблицу в Word (.docx)</string></property></widget></item>
+    </layout>
+   </item>
+   <item>
+    <widget class="QTabWidget" name="tabs">
+     <widget class="QWidget" name="t1">
+      <attribute name="title"><string>1. Помесячная сводка и ущерб</string></attribute>
+      <layout class="QVBoxLayout" name="v1">
+       <item><widget class="QTableWidget" name="m_tbl"/></item>
+      </layout>
+     </widget>
+     <widget class="QWidget" name="t2">
+      <attribute name="title"><string>2. Показатели по сотрудникам</string></attribute>
+      <layout class="QVBoxLayout" name="v2">
+       <item><widget class="QTableWidget" name="e_tbl"/></item>
+      </layout>
+     </widget>
+     <widget class="QWidget" name="t3">
+      <attribute name="title"><string>3. Светофор нагрузки сотрудников</string></attribute>
+      <layout class="QVBoxLayout" name="v3">
+       <item><widget class="QTableWidget" name="tl_tbl"/></item>
+      </layout>
+     </widget>
+    </widget>
+   </item>
+   <item>
+    <widget class="QLabel" name="hint_lbl">
+     <property name="text"><string>💡 Подсказка: двойной клик по любой числовой или денежной ячейке открывает список уголовных дел (Drill-Down).</string></property>
+    </widget>
+   </item>
+  </layout>
+ </widget>
+ <resources/>
+ <connections/>
+</ui>

@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ui version="4.0">
+ <class>ConverterWindow</class>
+ <widget class="QDialog" name="ConverterWindow">
+  <property name="geometry">
+   <rect><x>0</x><y>0</y><width>920</width><height>560</height></rect>
+  </property>
+  <property name="windowTitle"><string>🗣️ Конвертер показаний (1-е лицо → 3-е лицо)</string></property>
+  <layout class="QVBoxLayout" name="main_layout">
+   <item>
+    <layout class="QHBoxLayout" name="top_bar">
+     <item><widget class="QLabel" name="lg"><property name="text"><string>Пол допрашиваемого лица:</string></property></widget></item>
+     <item><widget class="QComboBox" name="gender_cb"/></item>
+     <item><widget class="QPushButton" name="btn_conv"><property name="objectName"><string>primaryBtn</string></property><property name="text"><string>🪄 Преобразовать в 3-е лицо</string></property></widget></item>
+     <item><widget class="QPushButton" name="btn_copy"><property name="objectName"><string>successBtn</string></property><property name="text"><string>📋 Копировать результат</string></property></widget></item>
+     <item><widget class="QPushButton" name="btn_settings"><property name="text"><string>⚙️ Настройки конвертера</string></property></widget></item>
+     <item><spacer name="sp_top"><property name="orientation"><enum>Qt::Horizontal</enum></property></spacer></item>
+    </layout>
+   </item>
+   <item>
+    <layout class="QHBoxLayout" name="panes">
+     <item><widget class="QTextEdit" name="in_ed"><property name="placeholderText"><string>Вставьте прямую речь от 1-го лица (например: «01 января 2026 года я пришёл домой и увидел...»)...</string></property></widget></item>
+     <item><widget class="QTextEdit" name="out_ed"><property name="placeholderText"><string>Результат для протокола допроса с подсветкой преобразованных слов и дат...</string></property></widget></item>
+    </layout>
+   </item>
+  </layout>
+ </widget>
+ <resources/>
+ <connections/>
+</ui>

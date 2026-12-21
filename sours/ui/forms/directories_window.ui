@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ui version="4.0">
+ <class>DirectoriesWindow</class>
+ <widget class="QDialog" name="DirectoriesWindow">
+  <property name="geometry">
+   <rect><x>0</x><y>0</y><width>1180</width><height>720</height></rect>
+  </property>
+  <property name="windowTitle"><string>🏛️ Справочники органов, подразделений и сотрудников</string></property>
+  <layout class="QVBoxLayout" name="main_layout">
+   <item>
+    <widget class="QTabWidget" name="tabs">
+     <widget class="QWidget" name="t_depts">
+      <attribute name="title"><string>1. Иерархия органов и подразделений</string></attribute>
+      <layout class="QVBoxLayout" name="v_depts">
+       <item>
+        <layout class="QHBoxLayout" name="b_depts">
+         <item><widget class="QPushButton" name="btn_add_dept"><property name="objectName"><string>primaryBtn</string></property><property name="text"><string>➕ Добавить подчинённый отдел</string></property></widget></item>
+         <item><widget class="QPushButton" name="btn_edit_dept"><property name="text"><string>✏️ Изменить отдел</string></property></widget></item>
+         <item><widget class="QPushButton" name="btn_del_dept"><property name="text"><string>🗑️ Удалить отдел</string></property></widget></item>
+         <item><widget class="QLineEdit" name="dept_search_ed"><property name="placeholderText"><string>Поиск по названию, адресу или телефону подразделения...</string></property></widget></item>
+         <item><widget class="QPushButton" name="btn_imp_depts"><property name="text"><string>📥 Импорт (.json / .csv)</string></property></widget></item>
+         <item><widget class="QPushButton" name="btn_exp_depts"><property name="text"><string>📤 Экспорт (.json / .csv)</string></property></widget></item>
+        </layout>
+       </item>
+       <item>
+        <widget class="QTreeWidget" name="dept_tree">
+         <column><property name="text"><string>Наименование органа / подразделения</string></property></column>
+         <column><property name="text"><string>Сокращённое наименование</string></property></column>
+         <column><property name="text"><string>Руководитель</string></property></column>
+         <column><property name="text"><string>Адрес и телефоны</string></property></column>
+        </widget>
+       </item>
+      </layout>
+     </widget>
+     <widget class="QWidget" name="t_emps">
+      <attribute name="title"><string>2. Сотрудники и учётные записи</string></attribute>
+      <layout class="QVBoxLayout" name="v_emps">
+       <item>
+        <layout class="QHBoxLayout" name="b_emps">
+         <item><widget class="QPushButton" name="btn_add_emp"><property name="objectName"><string>successBtn</string></property><property name="text"><string>➕ Добавить сотрудника</string></property></widget></item>
+         <item><widget class="QPushButton" name="btn_toggle_user"><property name="text"><string>🔑 Активировать / Блокировать учётную запись</string></property></widget></item>
+         <item><widget class="QPushButton" name="btn_tags"><property name="text"><string>🏷️ Справочник тегов шаблонов (.docx)</string></property></widget></item>
+         <item><widget class="QPushButton" name="btn_doc_titles"><property name="text"><string>📄 Типовые названия описи</string></property></widget></item>
+         <item><widget class="QPushButton" name="btn_uk_cats"><property name="text"><string>⚖️ Статьи и подследственность УК РФ</string></property></widget></item>
+         <item><spacer name="sp_emps"><property name="orientation"><enum>Qt::Horizontal</enum></property></spacer></item>
+        </layout>
+       </item>
+       <item><widget class="QTableWidget" name="emp_tbl"/></item>
+      </layout>
+     </widget>
+    </widget>
+   </item>
+  </layout>
+ </widget>
+ <resources/>
+ <connections/>
+</ui>

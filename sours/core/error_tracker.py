@@ -4,81 +4,74 @@
 """
 =========================
 Created on 06.12.2026
-Last_edit: 11.12.2026
+Last_edit: 13.12.2026
 @author: andrej (andmoni@yandex.ru)
 =========================
 """
 
-import sys
 import platform
+import sys
 import traceback
-import urllib.parse
 from datetime import datetime
-from pathlib import Path
+from urllib.parse import quote
 from PyQt5.QtGui import QDesktopServices
 from PyQt5.QtCore import QUrl
-from PyQt5.QtWidgets import QMessageBox, QApplication
+from PyQt5.QtWidgets import QMessageBox
 
 from sours.core.app_config import AppConfig
 
 class ErrorTracker:
-    """Глобальный перехватчик необработанных исключений, запись журнала ошибок и отправка отчёта разработчику."""
+    """Глобальный перехватчик необработанных исключений с записью в data/errors.log и отправкой отчёта."""
 
-    DEVELOPER_EMAIL = "andmoni@yandex.ru"
-    LOG_FILE: Path = AppConfig.DATA_DIR / "errors.log"
+    LOG_FILE = AppConfig.DATA_DIR / "errors.log"
 
     @classmethod
     def install(cls) -> None:
-        """Устанавливает глобальный перехватчик исключений sys.excepthook."""
-        sys.excepthook = cls.handle_exception
-
-    @classmethod
-    def log_error(cls, exc_type, exc_value, exc_tb) -> str:
-        """Записывает трассировку сбоя и параметры ОС в файл data/errors.log."""
+        """Устанавливает системный перехватчик необработанных исключений sys.excepthook."""
         AppConfig.DATA_DIR.mkdir(parents=True, exist_ok=True)
-        ts = datetime.now().strftime("%d.%m.%Y %H:%M:%S")
-        tb_text = "".join(traceback.format_exception(exc_type, exc_value, exc_tb))
-        sys_info = (
-            f"Приложение: {AppConfig.APP_TITLE} v{AppConfig.APP_VERSION}\n"
-            f"ОС: {platform.system()} {platform.release()} ({platform.machine()})\n"
-            f"Python: {platform.python_version()}\n"
-            f"Время сбоя: {ts}\n"
-        )
-        report = f"{'=' * 60}\n{sys_info}{'-' * 60}\n{tb_text}\n"
-        with open(cls.LOG_FILE, "a", encoding="utf-8") as f:
-            f.write(report)
-        return report
+        sys.excepthook = cls._handle_exception
 
     @classmethod
-    def send_report_to_developer(cls, report_text: str, user_comment: str = "") -> bool:
-        """Открывает почтовый клиент с готовым письмом об ошибке на адрес разработчика."""
-        subject = f"[{AppConfig.APP_TITLE} v{AppConfig.APP_VERSION}] Отчёт об ошибке"
-        body_parts = [f"Комментарий пользователя:\n{user_comment.strip()}\n"] if user_comment.strip() else []
-        body_parts.append(report_text[:3500])
-        mailto_url = (
-            f"mailto:{cls.DEVELOPER_EMAIL}"
-            f"?subject={urllib.parse.quote(subject)}"
-            f"&body={urllib.parse.quote(chr(10).join(body_parts))}"
-        )
-        return QDesktopServices.openUrl(QUrl(mailto_url))
-
-    @classmethod
-    def handle_exception(cls, exc_type, exc_value, exc_tb) -> None:
-        """Обрабатывает критическое исключение и отображает диалог отправки отчёта."""
-        if issubclass(exc_type, KeyboardInterrupt):
+    def _handle_exception(cls, exc_type, exc_value, exc_tb) -> None:
+        """Записывает трассировку ошибки в errors.log и предлагает пользователю отправить отчёт."""
+        if issubclass(exc_type, (KeyboardInterrupt, RecursionError)):
             sys.__excepthook__(exc_type, exc_value, exc_tb)
             return
-        report = cls.log_error(exc_type, exc_value, exc_tb)
-        if QApplication.instance() is None:
-            sys.stderr.write(report)
-            return
-        msg = QMessageBox()
-        msg.setIcon(QMessageBox.Critical)
-        msg.setWindowTitle("Непредвиденная ошибка программы")
-        msg.setText(f"Произошла программная ошибка:\n{exc_value}\n\nЖурнал записан в:\n{cls.LOG_FILE}")
-        msg.setDetailedText(report)
-        btn_send = msg.addButton("📧 Отправить отчёт разработчику (andmoni@yandex.ru)", QMessageBox.AcceptRole)
-        msg.addButton("Закрыть", QMessageBox.RejectRole)
-        msg.exec_()
-        if msg.clickedButton() == btn_send:
-            cls.send_report_to_developer(report)
+
+        tb_text = "".join(traceback.format_exception(exc_type, exc_value, exc_tb))
+        stamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        env_info = (
+            f"=== ОШИБКА [{stamp}] ===\n"
+            f"Версия ПО: {AppConfig.APP_TITLE} v{AppConfig.APP_VERSION}\n"
+            f"ОС: {platform.system()} {platform.release()} ({platform.machine()})\n"
+            f"Python: {platform.python_version()}\n"
+            f"{tb_text}\n"
+        )
+        try:
+            with open(cls.LOG_FILE, "a", encoding="utf-8") as fh:
+                fh.write(env_info)
+        except Exception:
+            pass
+
+        try:
+            ans = QMessageBox.critical(
+                None,
+                "Системная ошибка приложения",
+                f"Произошла непредвиденная ошибка:\n{exc_value}\n\n"
+                f"Подробный отчёт записан в файл:\n{cls.LOG_FILE}\n\n"
+                "Сформировать письмо разработчику с текстом ошибки?",
+                QMessageBox.Yes | QMessageBox.No,
+            )
+            if ans == QMessageBox.Yes:
+                cls.send_report_to_developer(env_info)
+        except Exception:
+            sys.__excepthook__(exc_type, exc_value, exc_tb)
+
+    @classmethod
+    def send_report_to_developer(cls, log_snippet: str, user_comment: str = "") -> bool:
+        """Открывает почтовый клиент по умолчанию с заполненным письмом на адрес разработчика."""
+        subject = quote(f"[{AppConfig.APP_TITLE} v{AppConfig.APP_VERSION}] Сообщение об ошибке / обращение")
+        body_raw = f"{user_comment}\n\n--- Диагностическая информация ---\n{log_snippet[:1800]}"
+        body = quote(body_raw)
+        mailto_url = QUrl(f"mailto:{AppConfig.DEVELOPER_EMAIL}?subject={subject}&body={body}")
+        return QDesktopServices.openUrl(mailto_url)

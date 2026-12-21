@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ui version="4.0">
+ <class>AuditLogWindow</class>
+ <widget class="QDialog" name="AuditLogWindow">
+  <property name="geometry">
+   <rect><x>0</x><y>0</y><width>1120</width><height>620</height></rect>
+  </property>
+  <property name="windowTitle"><string>📜 Журнал аудита информационной безопасности</string></property>
+  <layout class="QVBoxLayout" name="main_layout">
+   <item>
+    <layout class="QHBoxLayout" name="top_bar">
+     <item><widget class="QLineEdit" name="search_ed"><property name="placeholderText"><string>Поиск по сотруднику, таблице или деталям изменения...</string></property></widget></item>
+     <item><widget class="QPushButton" name="btn_ref"><property name="text"><string>🔄 Обновить</string></property></widget></item>
+    </layout>
+   </item>
+   <item><widget class="QTableWidget" name="tbl"/></item>
+  </layout>
+ </widget>
+ <resources/>
+ <connections/>
+</ui>

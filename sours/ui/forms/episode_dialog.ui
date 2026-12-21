@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ui version="4.0">
+ <class>EpisodeDialog</class>
+ <widget class="QDialog" name="EpisodeDialog">
+  <property name="geometry">
+   <rect><x>0</x><y>0</y><width>620</width><height>340</height></rect>
+  </property>
+  <property name="windowTitle"><string>Эпизод преступной деятельности / КУСП</string></property>
+  <layout class="QFormLayout" name="f">
+   <item row="0" column="0"><widget class="QLabel" name="lk"><property name="text"><string>Номер КУСП *:</string></property></widget></item>
+   <item row="0" column="1"><widget class="QLineEdit" name="kusp_ed"/></item>
+   <item row="1" column="0"><widget class="QLabel" name="lkd"><property name="text"><string>Дата регистрации КУСП:</string></property></widget></item>
+   <item row="1" column="1"><widget class="QDateEdit" name="kusp_dt"><property name="calendarPopup"><bool>true</bool></property></widget></item>
+   <item row="2" column="0"><widget class="QLabel" name="la"><property name="text"><string>Заявитель / потерпевший:</string></property></widget></item>
+   <item row="2" column="1"><widget class="QLineEdit" name="app_ed"/></item>
+   <item row="3" column="0"><widget class="QLabel" name="lp"><property name="text"><string>Место совершения преступления:</string></property></widget></item>
+   <item row="3" column="1"><widget class="QLineEdit" name="place_ed"><property name="text"><string>г. Владивосток</string></property></widget></item>
+   <item row="4" column="0"><widget class="QLabel" name="lcd"><property name="text"><string>Дата и время совершения:</string></property></widget></item>
+   <item row="4" column="1"><widget class="QDateTimeEdit" name="crime_dt"><property name="calendarPopup"><bool>true</bool></property></widget></item>
+   <item row="5" column="0"><widget class="QLabel" name="luk"><property name="text"><string>Квалификация (УК РФ) *:</string></property></widget></item>
+   <item row="5" column="1">
+    <layout class="QHBoxLayout" name="uk_row">
+     <item><widget class="QLabel" name="l1"><property name="text"><string>Ст.</string></property></widget></item>
+     <item><widget class="QComboBox" name="art_cb"/></item>
+     <item><widget class="QLabel" name="l2"><property name="text"><string>ч.</string></property></widget></item>
+     <item><widget class="QComboBox" name="part_cb"/></item>
+     <item><widget class="QLabel" name="l3"><property name="text"><string>п.</string></property></widget></item>
+     <item><widget class="QLineEdit" name="pts_ed"><property name="placeholderText"><string>пункты (напр. а, в)</string></property></widget></item>
+     <item><widget class="QCheckBox" name="all_chk"><property name="text"><string>Все статьи УК РФ</string></property></widget></item>
+    </layout>
+   </item>
+   <item row="6" column="0"><widget class="QLabel" name="lpr"><property name="text"><string>Итоговая формула:</string></property></widget></item>
+   <item row="6" column="1"><widget class="QLabel" name="preview_lbl"/></item>
+   <item row="7" column="1"><widget class="QPushButton" name="ok_b"><property name="objectName"><string>successBtn</string></property><property name="text"><string>💾 Сохранить эпизод</string></property></widget></item>
+  </layout>
+ </widget>
+ <resources/>
+ <connections/>
+</ui>
+

@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ui version="4.0">
+ <class>DocumentGeneratorWindow</class>
+ <widget class="QDialog" name="DocumentGeneratorWindow">
+  <property name="geometry">
+   <rect><x>0</x><y>0</y><width>620</width><height>300</height></rect>
+  </property>
+  <property name="windowTitle"><string>Генератор процессуальных документов (.docx)</string></property>
+  <layout class="QVBoxLayout" name="main_layout">
+   <item>
+    <layout class="QHBoxLayout" name="top_bar">
+     <item><widget class="QPushButton" name="btn_tags"><property name="text"><string>🏷️ Справочник тегов шаблонов (.docx)</string></property></widget></item>
+     <item><spacer name="sp_top"><property name="orientation"><enum>Qt::Horizontal</enum></property></spacer></item>
+    </layout>
+   </item>
+   <item>
+    <layout class="QFormLayout" name="f">
+     <item row="0" column="0"><widget class="QLabel" name="lt"><property name="text"><string>Шаблон документа *:</string></property></widget></item>
+     <item row="0" column="1"><widget class="QComboBox" name="tpl_cb"/></item>
+     <item row="1" column="0"><widget class="QLabel" name="lf"><property name="text"><string>Целевая папка дела:</string></property></widget></item>
+     <item row="1" column="1"><widget class="QComboBox" name="folder_cb"/></item>
+     <item row="2" column="0"><widget class="QLabel" name="lp"><property name="text"><string>Участник процесса:</string></property></widget></item>
+     <item row="2" column="1"><widget class="QComboBox" name="part_cb"/></item>
+     <item row="3" column="0"><widget class="QLabel" name="ld"><property name="text"><string>Дата документа:</string></property></widget></item>
+     <item row="3" column="1"><widget class="QDateEdit" name="dt_ed"><property name="calendarPopup"><bool>true</bool></property></widget></item>
+    </layout>
+   </item>
+   <item>
+    <widget class="QPushButton" name="btn_gen">
+     <property name="objectName"><string>successBtn</string></property>
+     <property name="text"><string>📄 Сформировать и открыть документ (.docx)</string></property>
+    </widget>
+   </item>
+  </layout>
+ </widget>
+ <resources/>
+ <connections/>
+</ui>

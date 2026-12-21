@@ -1,0 +1,165 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ui version="4.0">
+ <class>MainWindow</class>
+ <widget class="QMainWindow" name="MainWindow">
+  <property name="geometry">
+   <rect><x>0</x><y>0</y><width>1380</width><height>780</height></rect>
+  </property>
+  <property name="windowTitle">
+   <string>АРМ Следователя (Дознавателя)</string>
+  </property>
+  <widget class="QWidget" name="centralwidget">
+   <layout class="QVBoxLayout" name="main_layout">
+    <item>
+     <layout class="QHBoxLayout" name="top_bar">
+      <item>
+       <widget class="QPushButton" name="btn_gsearch">
+        <property name="text"><string>🔍 Сквозной поиск</string></property>
+       </widget>
+      </item>
+      <item>
+       <widget class="QPushButton" name="btn_custody">
+        <property name="text"><string>⏳ Контроль стражи</string></property>
+       </widget>
+      </item>
+      <item>
+       <widget class="QPushButton" name="btn_evidence">
+        <property name="text"><string>📦 Вещдоки</string></property>
+       </widget>
+      </item>
+      <item>
+       <widget class="QPushButton" name="btn_stats">
+        <property name="text"><string>📊 Отчётная доска</string></property>
+       </widget>
+      </item>
+      <item>
+       <widget class="QPushButton" name="btn_higher">
+        <property name="text"><string>📡 Вышестоящий орган</string></property>
+       </widget>
+      </item>
+      <item>
+       <widget class="QPushButton" name="btn_lib">
+        <property name="text"><string>📚 Библиотека</string></property>
+       </widget>
+      </item>
+      <item>
+       <widget class="QPushButton" name="btn_dirs">
+        <property name="text"><string>🏛️ Справочники</string></property>
+       </widget>
+      </item>
+      <item>
+       <widget class="QPushButton" name="btn_settings">
+        <property name="text"><string>⚙️ Настройки</string></property>
+       </widget>
+      </item>
+     </layout>
+    </item>
+    <item>
+     <widget class="QSplitter" name="main_splitter">
+      <property name="orientation"><enum>Qt::Horizontal</enum></property>
+      <property name="handleWidth"><number>4</number></property>
+      <widget class="QWidget" name="left_container">
+       <layout class="QHBoxLayout" name="left_hbox">
+        <property name="spacing"><number>2</number></property>
+        <property name="leftMargin"><number>0</number></property>
+        <property name="topMargin"><number>0</number></property>
+        <property name="rightMargin"><number>0</number></property>
+        <property name="bottomMargin"><number>0</number></property>
+        <item>
+         <widget class="QTabWidget" name="tabs">
+          <widget class="QWidget" name="tab_cases">
+           <attribute name="title"><string>📁 Уголовные дела</string></attribute>
+           <layout class="QVBoxLayout" name="v1">
+            <item>
+             <layout class="QHBoxLayout" name="f1_bar">
+              <item>
+               <widget class="QPushButton" name="btn_new_case">
+                <property name="objectName"><string>primaryBtn</string></property>
+                <property name="text"><string>➕ Возбудить УД</string></property>
+               </widget>
+              </item>
+              <item><widget class="QLabel" name="lbl_st1"><property name="text"><string>Статус:</string></property></widget></item>
+              <item><widget class="QComboBox" name="case_status_cb"/></item>
+              <item><widget class="QCheckBox" name="case_all_dept_chk"><property name="text"><string>Показать дела всего отдела</string></property></widget></item>
+              <item><widget class="QLineEdit" name="case_search_edit"><property name="placeholderText"><string>Поиск по № УД, статье УК, ФИО участника или фабуле...</string></property></widget></item>
+             </layout>
+            </item>
+            <item><widget class="QTableWidget" name="cases_table"/></item>
+           </layout>
+          </widget>
+          <widget class="QWidget" name="tab_mat">
+           <attribute name="title"><string>📋 Материалы проверки (КУСП)</string></attribute>
+           <layout class="QVBoxLayout" name="v2">
+            <item>
+             <layout class="QHBoxLayout" name="f2_bar">
+              <item>
+               <widget class="QPushButton" name="btn_new_kusp">
+                <property name="objectName"><string>successBtn</string></property>
+                <property name="text"><string>📋 Новый материал КУСП</string></property>
+               </widget>
+              </item>
+              <item><widget class="QLabel" name="lbl_st2"><property name="text"><string>Статус проверки:</string></property></widget></item>
+              <item><widget class="QComboBox" name="mat_status_cb"/></item>
+              <item><widget class="QLineEdit" name="mat_search_edit"><property name="placeholderText"><string>Поиск по № КУСП, заявителю, статье УК или фабуле...</string></property></widget></item>
+             </layout>
+            </item>
+            <item><widget class="QTableWidget" name="materials_table"/></item>
+           </layout>
+          </widget>
+         </widget>
+        </item>
+        <item>
+         <widget class="QPushButton" name="btn_toggle_planner">
+          <property name="minimumSize"><size><width>24</width><height>0</height></size></property>
+          <property name="maximumSize"><size><width>24</width><height>16777215</height></size></property>
+          <property name="toolTip"><string>Свернуть / развернуть панель ежедневного планирования</string></property>
+          <property name="text"><string>▶
+П
+Л
+А
+Н</string></property>
+         </widget>
+        </item>
+       </layout>
+      </widget>
+     </widget>
+    </item>
+   </layout>
+  </widget>
+  <widget class="QMenuBar" name="menubar">
+   <widget class="QMenu" name="menu_file">
+    <property name="title"><string>Файл</string></property>
+    <addaction name="act_upd"/>
+    <addaction name="act_relogin"/>
+    <addaction name="separator"/>
+    <addaction name="act_exit"/>
+   </widget>
+   <widget class="QMenu" name="menu_tools">
+    <property name="title"><string>Инструменты</string></property>
+    <addaction name="act_conv"/>
+    <addaction name="act_tags"/>
+    <addaction name="act_bkp"/>
+    <addaction name="act_aud"/>
+   </widget>
+   <widget class="QMenu" name="menu_help">
+    <property name="title"><string>Помощь</string></property>
+    <addaction name="act_man"/>
+    <addaction name="act_fb"/>
+   </widget>
+   <addaction name="menu_file"/>
+   <addaction name="menu_tools"/>
+   <addaction name="menu_help"/>
+  </widget>
+  <action name="act_upd"><property name="text"><string>🔄 Проверить обновления программы</string></property></action>
+  <action name="act_relogin"><property name="text"><string>🔒 Заблокировать экран / Сменить пользователя</string></property></action>
+  <action name="act_exit"><property name="text"><string>🚪 Выход</string></property></action>
+  <action name="act_conv"><property name="text"><string>🗣️ Конвертер показаний (1-е лицо → 3-е лицо)</string></property></action>
+  <action name="act_tags"><property name="text"><string>🏷️ Справочник тегов для шаблонов (.docx)</string></property></action>
+  <action name="act_bkp"><property name="text"><string>🛡️ Резервное копирование БД (.armbak)</string></property></action>
+  <action name="act_aud"><property name="text"><string>📜 Журнал аудита безопасности</string></property></action>
+  <action name="act_man"><property name="text"><string>📖 О программе и руководство пользователя</string></property></action>
+  <action name="act_fb"><property name="text"><string>📧 Связь с разработчиком (andmoni@yandex.ru)</string></property></action>
+ </widget>
+ <resources/>
+ <connections/>
+</ui>

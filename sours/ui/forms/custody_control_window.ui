@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ui version="4.0">
+ <class>CustodyControlWindow</class>
+ <widget class="QDialog" name="CustodyControlWindow">
+  <property name="geometry">
+   <rect><x>0</x><y>0</y><width>1060</width><height>480</height></rect>
+  </property>
+  <property name="windowTitle"><string>⏳ Контроль сроков содержания под стражей и домашним арестом</string></property>
+  <layout class="QVBoxLayout" name="main_layout">
+   <item>
+    <widget class="QLabel" name="info_lbl">
+     <property name="wordWrap"><bool>true</bool></property>
+     <property name="text"><string>&lt;b&gt;Контроль сроков по ч. 8 ст. 109 УПК РФ:&lt;/b&gt; ходатайство о продлении срока содержания под стражей возбуждается перед судом не позднее чем за 7 суток до его истечения.</string></property>
+    </widget>
+   </item>
+   <item><widget class="QTableWidget" name="tbl"/></item>
+  </layout>
+ </widget>
+ <resources/>
+ <connections/>
+</ui>

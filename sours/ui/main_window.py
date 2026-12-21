@@ -10,9 +10,8 @@ Last_edit: 12.12.2026
 """
 
 from PyQt5.QtWidgets import (
-    QMainWindow, QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton,
-    QTabWidget, QTableWidget, QTableWidgetItem, QHeaderView, QAbstractItemView,
-    QComboBox, QCheckBox, QLineEdit, QSplitter, QDialog, QMessageBox
+    QMainWindow, QVBoxLayout, QLabel, QPushButton, QTableWidget,
+    QTableWidgetItem, QLineEdit, QDialog, QMessageBox
 )
 from PyQt5.QtGui import QColor, QBrush
 from PyQt5.QtCore import Qt, QTimer
@@ -27,12 +26,17 @@ from sours.services.material_service import MaterialService
 from sours.services.deadline_calculator import DeadlineCalculator
 from sours.services.update_service import UpdateService
 from sours.ui.daily_planner_widget import DailyPlannerWidget
+from sours.ui.main_window_ui import Ui_MainWindow
+from sours.ui.ui_helpers import configure_table
 
 class MainWindow(QMainWindow):
-    """Главное окно АРМ Следователя (Дознавателя) с вертикальным разделителем и ежедневным планировщиком."""
+    """Главное окно АРМ Следователя (Дознавателя) с вертикальным разделителем и планировщиком."""
 
     def __init__(self, current_user: User, offline_mode: bool = True, parent=None):
         super().__init__(parent)
+        self.ui = Ui_MainWindow()
+        self.ui.setupUi(self)
+
         self.current_user = current_user
         self.offline_mode = offline_mode
         self.relogin_requested = False
@@ -45,223 +49,123 @@ class MainWindow(QMainWindow):
         self.setWindowTitle(
             f"{AppConfig.APP_TITLE} v{AppConfig.APP_VERSION} — {fio} ({role_ru}) | {mode_str}"
         )
-        self.resize(1380, 780)
 
-        self._init_menus()
-        self._init_ui()
+        self._bind_controls()
         self._refresh_all()
 
         QTimer.singleShot(450, self._check_login_deadline_warnings)
         if not offline_mode and SettingsService.load().get("auto_check_updates", True):
             QTimer.singleShot(1200, self._silent_check_updates)
 
-    def _init_menus(self):
-        """Формирует верхнее главное меню приложения (Файл, Инструменты, Помощь)."""
-        mb = self.menuBar()
+    def _bind_controls(self):
+        """Настраивает таблицы с автошириной заголовков, фильтры и сигналы скомпилированной формы."""
+        is_chief = self.current_user.role in ("chief", "admin")
+        self.ui.act_aud.setEnabled(is_chief)
+        self.ui.btn_higher.setVisible(is_chief)
 
-        m_file = mb.addMenu("Файл")
-        act_upd = m_file.addAction("🔄 Проверить обновления программы")
-        act_upd.triggered.connect(self._open_updates)
-        act_relogin = m_file.addAction("🔒 Заблокировать экран / Сменить пользователя")
-        act_relogin.triggered.connect(self._relogin)
-        m_file.addSeparator()
-        act_exit = m_file.addAction("🚪 Выход")
-        act_exit.triggered.connect(self.close)
+        self.ui.act_upd.triggered.connect(self._open_updates)
+        self.ui.act_relogin.triggered.connect(self._relogin)
+        self.ui.act_exit.triggered.connect(self.close)
+        self.ui.act_conv.triggered.connect(self._open_converter)
+        self.ui.act_tags.triggered.connect(self._open_template_tags)
+        self.ui.act_bkp.triggered.connect(self._open_backup)
+        self.ui.act_aud.triggered.connect(self._open_audit)
+        self.ui.act_man.triggered.connect(lambda: self._open_help(0))
+        self.ui.act_fb.triggered.connect(lambda: self._open_help(1))
 
-        m_tools = mb.addMenu("Инструменты")
-        act_conv = m_tools.addAction("🗣️ Конвертер показаний (1-е лицо → 3-е лицо)")
-        act_conv.triggered.connect(self._open_converter)
-        act_bkp = m_tools.addAction("🛡️ Резервное копирование БД (.armbak)")
-        act_bkp.triggered.connect(self._open_backup)
-        act_aud = m_tools.addAction("📜 Журнал аудита безопасности")
-        act_aud.setEnabled(self.current_user.role in ("chief", "admin"))
-        act_aud.triggered.connect(self._open_audit)
+        self.ui.btn_new_case.clicked.connect(self._create_new_case)
+        self.ui.btn_new_kusp.clicked.connect(self._create_new_material)
+        self.ui.btn_gsearch.clicked.connect(self._open_global_search)
+        self.ui.btn_custody.clicked.connect(self._open_custody)
+        self.ui.btn_evidence.clicked.connect(self._open_evidence_registry)
+        self.ui.btn_stats.clicked.connect(self._open_stats_board)
+        self.ui.btn_higher.clicked.connect(self._open_higher_agency)
+        self.ui.btn_lib.clicked.connect(self._open_legal_library)
+        self.ui.btn_dirs.clicked.connect(self._open_directories)
+        self.ui.btn_settings.clicked.connect(self._open_settings)
 
-        m_help = mb.addMenu("Помощь")
-        act_man = m_help.addAction("📖 О программе и руководство пользователя")
-        act_man.triggered.connect(lambda: self._open_help(0))
-        act_fb = m_help.addAction("📧 Связь с разработчиком (andmoni@yandex.ru)")
-        act_fb.triggered.connect(lambda: self._open_help(1))
-
-    def _init_ui(self):
-        """Создаёт панель быстрого доступа, вертикальный сплиттер, реестры УД/КУСП и правый планировщик."""
-        central = QWidget()
-        self.setCentralWidget(central)
-        main_layout = QVBoxLayout(central)
-
-        top_bar = QHBoxLayout()
-        btn_new_case = QPushButton("➕ Возбудить УД")
-        btn_new_case.setObjectName("primaryBtn")
-        btn_new_case.clicked.connect(self._create_new_case)
-
-        btn_new_kusp = QPushButton("📋 Новый материал КУСП")
-        btn_new_kusp.setObjectName("successBtn")
-        btn_new_kusp.clicked.connect(self._create_new_material)
-
-        btn_gsearch = QPushButton("🔍 Сквозной поиск")
-        btn_gsearch.clicked.connect(self._open_global_search)
-
-        btn_custody = QPushButton("⏳ Контроль стражи")
-        btn_custody.clicked.connect(self._open_custody)
-
-        btn_evidence = QPushButton("📦 Вещдоки")
-        btn_evidence.clicked.connect(self._open_evidence_registry)
-
-        btn_stats = QPushButton("📊 Отчётная доска")
-        btn_stats.clicked.connect(self._open_stats_board)
-
-        btn_higher = QPushButton("📡 Вышестоящий орган")
-        btn_higher.setVisible(self.current_user.role in ("chief", "admin"))
-        btn_higher.clicked.connect(self._open_higher_agency)
-
-        btn_lib = QPushButton("📚 Библиотека")
-        btn_lib.clicked.connect(self._open_legal_library)
-
-        btn_dirs = QPushButton("🏛️ Справочники")
-        btn_dirs.clicked.connect(self._open_directories)
-
-        btn_settings = QPushButton("⚙️ Настройки")
-        btn_settings.clicked.connect(self._open_settings)
-
-        for b in (
-            btn_new_case, btn_new_kusp, btn_gsearch, btn_custody, btn_evidence,
-            btn_stats, btn_higher, btn_lib, btn_dirs, btn_settings
+        for label, code in (
+            ("В производстве", "in_progress"),
+            ("Приостановлены по п. 1 ч. 1 ст. 208 УПК", "suspended_1"),
+            ("Приостановлены по п. 2 ч. 1 ст. 208 УПК", "suspended_2"),
+            ("Приостановлены по п. 3 ч. 1 ст. 208 УПК", "suspended_3"),
+            ("Приостановлены по п. 3.1 ч. 1 ст. 208 УПК", "suspended_3.1"),
+            ("Приостановлены по п. 4 ч. 1 ст. 208 УПК", "suspended_4"),
+            ("⏰ Истекает срок давности в ближайшие 2 месяца", "statute_2m"),
+            ("Окончены / направлены в суд", "completed"),
+            ("Соединены (ст. 153 УПК)", "joined"),
+            ("Переданы по подследственности", "transferred"),
+            ("Все дела", "all"),
         ):
-            top_bar.addWidget(b)
-        main_layout.addLayout(top_bar)
-        self.main_splitter = QSplitter(Qt.Horizontal)
-        self.main_splitter.setHandleWidth(4)
-        self.main_splitter.setStyleSheet("QSplitter::handle { background-color: #94A3B8; }")
+            self.ui.case_status_cb.addItem(label, code)
 
-        left_container = QWidget()
-        left_hbox = QHBoxLayout(left_container)
-        left_hbox.setContentsMargins(0, 0, 0, 0)
-        left_hbox.setSpacing(2)
+        self.ui.case_all_dept_chk.setChecked(is_chief)
+        self.ui.case_status_cb.currentIndexChanged.connect(self._refresh_cases)
+        self.ui.case_all_dept_chk.stateChanged.connect(self._refresh_cases)
+        self.ui.case_search_edit.textChanged.connect(self._refresh_cases)
 
-        self.tabs = QTabWidget()
+        configure_table(
+            self.ui.cases_table,
+            ["№ Уголовного дела", "Дата ВУД", "Квалификация (УК РФ)", "Краткая фабула", "В производстве", "Срок расследования"],
+            stretch_col=3,
+        )
+        self.ui.cases_table.doubleClicked.connect(self._open_selected_case)
 
-        # Вкладка 1: Уголовные дела
-        tab_cases = QWidget()
-        v1 = QVBoxLayout(tab_cases)
-        f1_bar = QHBoxLayout()
+        for label, code in (
+            ("На проверке (3 / 10 / 30 сут.)", "in_check_all"),
+            ("Возбуждено УД", "case_initiated"),
+            ("Отказано в ВУД", "refused"),
+            ("Передано по подследственности", "transferred"),
+            ("Все материалы КУСП", "all"),
+        ):
+            self.ui.mat_status_cb.addItem(label, code)
 
-        self.case_status_cb = QComboBox()
-        self.case_status_cb.addItem("В производстве", "in_progress")
-        self.case_status_cb.addItem("Приостановлены по п. 1 ч. 1 ст. 208 УПК", "suspended_1")
-        self.case_status_cb.addItem("Приостановлены по п. 2 ч. 1 ст. 208 УПК", "suspended_2")
-        self.case_status_cb.addItem("Приостановлены по п. 3 ч. 1 ст. 208 УПК", "suspended_3")
-        self.case_status_cb.addItem("Приостановлены по п. 3.1 ч. 1 ст. 208 УПК", "suspended_3.1")
-        self.case_status_cb.addItem("Приостановлены по п. 4 ч. 1 ст. 208 УПК", "suspended_4")
-        self.case_status_cb.addItem("⏰ Истекает срок давности в ближайшие 2 месяца", "statute_2m")
-        self.case_status_cb.addItem("Окончены / направлены в суд", "completed")
-        self.case_status_cb.addItem("Соединены (ст. 153 УПК)", "joined")
-        self.case_status_cb.addItem("Переданы по подследственности", "transferred")
-        self.case_status_cb.addItem("Все дела", "all")
-        self.case_status_cb.currentIndexChanged.connect(self._refresh_cases)
+        self.ui.mat_status_cb.currentIndexChanged.connect(self._refresh_materials)
+        self.ui.mat_search_edit.textChanged.connect(self._refresh_materials)
 
-        self.case_all_dept_chk = QCheckBox("Показать дела всего отдела")
-        self.case_all_dept_chk.setChecked(self.current_user.role in ("chief", "admin"))
-        self.case_all_dept_chk.stateChanged.connect(self._refresh_cases)
+        configure_table(
+            self.ui.materials_table,
+            ["№ КУСП", "Дата регистрации", "Заявитель", "Квалификация", "Исполнитель", "Срок проверки (ст. 144 УПК)"],
+            stretch_col=2,
+        )
+        self.ui.materials_table.doubleClicked.connect(self._open_selected_material)
 
-        self.case_search_edit = QLineEdit()
-        self.case_search_edit.setPlaceholderText("Поиск по № УД, статье УК, ФИО участника или фабуле...")
-        self.case_search_edit.textChanged.connect(self._refresh_cases)
-
-        f1_bar.addWidget(QLabel("Статус:"))
-        f1_bar.addWidget(self.case_status_cb)
-        f1_bar.addWidget(self.case_all_dept_chk)
-        f1_bar.addWidget(self.case_search_edit, stretch=1)
-        v1.addLayout(f1_bar)
-
-        self.cases_table = QTableWidget(0, 6)
-        self.cases_table.setHorizontalHeaderLabels([
-            "№ Уголовного дела", "Дата ВУД", "Квалификация (УК РФ)",
-            "Краткая фабула", "В производстве", "Срок расследования"
-        ])
-        self.cases_table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeToContents)
-        self.cases_table.horizontalHeader().setSectionResizeMode(3, QHeaderView.Stretch)
-        self.cases_table.setEditTriggers(QAbstractItemView.NoEditTriggers)
-        self.cases_table.setSelectionBehavior(QAbstractItemView.SelectRows)
-        self.cases_table.doubleClicked.connect(self._open_selected_case)
-        v1.addWidget(self.cases_table)
-        self.tabs.addTab(tab_cases, "📁 Уголовные дела")
-
-        # Вкладка 2: Материалы проверки КУСП
-        tab_mat = QWidget()
-        v2 = QVBoxLayout(tab_mat)
-        f2_bar = QHBoxLayout()
-
-        self.mat_status_cb = QComboBox()
-        self.mat_status_cb.addItem("На проверке (3 / 10 / 30 сут.)", "in_check_all")
-        self.mat_status_cb.addItem("Возбуждено УД", "case_initiated")
-        self.mat_status_cb.addItem("Отказано в ВУД", "refused")
-        self.mat_status_cb.addItem("Передано по подследственности", "transferred")
-        self.mat_status_cb.addItem("Все материалы КУСП", "all")
-        self.mat_status_cb.currentIndexChanged.connect(self._refresh_materials)
-
-        self.mat_search_edit = QLineEdit()
-        self.mat_search_edit.setPlaceholderText("Поиск по № КУСП, заявителю, статье УК или фабуле...")
-        self.mat_search_edit.textChanged.connect(self._refresh_materials)
-
-        f2_bar.addWidget(QLabel("Статус проверки:"))
-        f2_bar.addWidget(self.mat_status_cb)
-        f2_bar.addWidget(self.mat_search_edit, stretch=1)
-        v2.addLayout(f2_bar)
-
-        self.materials_table = QTableWidget(0, 6)
-        self.materials_table.setHorizontalHeaderLabels([
-            "№ КУСП", "Дата регистрации", "Заявитель",
-            "Квалификация", "Исполнитель", "Срок проверки (ст. 144 УПК)"
-        ])
-        self.materials_table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeToContents)
-        self.materials_table.horizontalHeader().setSectionResizeMode(2, QHeaderView.Stretch)
-        self.materials_table.setEditTriggers(QAbstractItemView.NoEditTriggers)
-        self.materials_table.setSelectionBehavior(QAbstractItemView.SelectRows)
-        self.materials_table.doubleClicked.connect(self._open_selected_material)
-        v2.addWidget(self.materials_table)
-        self.tabs.addTab(tab_mat, "📋 Материалы проверки (КУСП)")
-
-        # Вертикальная кнопка сворачивания/разворачивания на границе левой панели
-        self.btn_toggle_planner = QPushButton("▶\nП\nЛ\nА\nН")
-        self.btn_toggle_planner.setFixedWidth(24)
-        self.btn_toggle_planner.setToolTip("Свернуть / развернуть панель ежедневного планирования")
-        self.btn_toggle_planner.setStyleSheet(
+        self.ui.btn_toggle_planner.setStyleSheet(
             "QPushButton { background-color: #E2E8F0; color: #1E3A8A; border: 1px solid #94A3B8; "
             "border-radius: 4px; font-weight: bold; font-size: 11px; padding: 4px 1px; }"
             "QPushButton:hover { background-color: #CBD5E1; }"
         )
-        self.btn_toggle_planner.clicked.connect(self._toggle_right_planner)
+        self.ui.btn_toggle_planner.clicked.connect(self._toggle_right_planner)
 
-        left_hbox.addWidget(self.tabs, stretch=1)
-        left_hbox.addWidget(self.btn_toggle_planner)
-
-        # Правая панель: почасовой ежедневный планировщик
         self.daily_planner = DailyPlannerWidget(self.session, self.current_user, parent=self)
         self.daily_planner.plan_changed.connect(self._refresh_all)
         self._last_planner_width = 430
 
-        self.main_splitter.addWidget(left_container)
-        self.main_splitter.addWidget(self.daily_planner)
-        self.main_splitter.setStretchFactor(0, 3)
-        self.main_splitter.setStretchFactor(1, 1)
-        self.main_splitter.setSizes([930, 430])
+        self.ui.main_splitter.setStyleSheet("QSplitter::handle { background-color: #94A3B8; }")
+        self.ui.main_splitter.addWidget(self.daily_planner)
+        self.ui.main_splitter.setStretchFactor(0, 3)
+        self.ui.main_splitter.setStretchFactor(1, 1)
+        self.ui.main_splitter.setSizes([930, 430])
 
-        main_layout.addWidget(self.main_splitter, stretch=1)
+    def _open_template_tags(self):
+        """Открывает окно справочника тегов (спецслов) для шаблонов документов .docx."""
+        from sours.ui.template_tags_dialog import TemplateTagsDialog
+        TemplateTagsDialog(parent=self).exec_()
 
     def _toggle_right_planner(self):
         """Сворачивает или разворачивает вправо виджет ежедневного планирования."""
         if self.daily_planner.isVisible():
-            sizes = self.main_splitter.sizes()
+            sizes = self.ui.main_splitter.sizes()
             if len(sizes) > 1 and sizes[1] > 50:
                 self._last_planner_width = sizes[1]
             self.daily_planner.hide()
-            self.btn_toggle_planner.setText("◀\nП\nЛ\nА\nН")
+            self.ui.btn_toggle_planner.setText("◀\nП\nЛ\nА\nН")
         else:
             self.daily_planner.show()
-            total_w = max(800, self.main_splitter.width())
+            total_w = max(800, self.ui.main_splitter.width())
             right_w = min(self._last_planner_width, total_w // 2)
-            self.main_splitter.setSizes([total_w - right_w, right_w])
-            self.btn_toggle_planner.setText("▶\nП\nЛ\nА\nН")
+            self.ui.main_splitter.setSizes([total_w - right_w, right_w])
+            self.ui.btn_toggle_planner.setText("▶\nП\nЛ\nА\nН")
 
     def _refresh_all(self):
         """Обновляет таблицы уголовных дел, материалов КУСП и ежедневный планировщик."""
@@ -288,11 +192,11 @@ class MainWindow(QMainWindow):
         cases = CaseService.get_filtered_cases(
             self.session,
             self.current_user,
-            show_all_department=self.case_all_dept_chk.isChecked(),
-            status_filter=self.case_status_cb.currentData(),
-            search_text=self.case_search_edit.text(),
+            show_all_department=self.ui.case_all_dept_chk.isChecked(),
+            status_filter=self.ui.case_status_cb.currentData(),
+            search_text=self.ui.case_search_edit.text(),
         )
-        self.cases_table.setRowCount(len(cases))
+        self.ui.cases_table.setRowCount(len(cases))
         for r, c in enumerate(cases):
             it_num = QTableWidgetItem(c.case_number)
             it_num.setData(Qt.UserRole, c.id)
@@ -305,24 +209,24 @@ class MainWindow(QMainWindow):
             else:
                 dl_text, color = LabelsRu.case_status(c.status), "gray"
 
-            self.cases_table.setItem(r, 0, it_num)
-            self.cases_table.setItem(r, 1, QTableWidgetItem(c.initiation_datetime.strftime("%d.%m.%Y")))
-            self.cases_table.setItem(r, 2, QTableWidgetItem(qual))
-            self.cases_table.setItem(r, 3, QTableWidgetItem(c.short_summary or ""))
-            self.cases_table.setItem(r, 4, QTableWidgetItem(inv))
-            self.cases_table.setItem(r, 5, QTableWidgetItem(dl_text))
-            self._apply_row_color(self.cases_table, r, color)
+            self.ui.cases_table.setItem(r, 0, it_num)
+            self.ui.cases_table.setItem(r, 1, QTableWidgetItem(c.initiation_datetime.strftime("%d.%m.%Y")))
+            self.ui.cases_table.setItem(r, 2, QTableWidgetItem(qual))
+            self.ui.cases_table.setItem(r, 3, QTableWidgetItem(c.short_summary or ""))
+            self.ui.cases_table.setItem(r, 4, QTableWidgetItem(inv))
+            self.ui.cases_table.setItem(r, 5, QTableWidgetItem(dl_text))
+            self._apply_row_color(self.ui.cases_table, r, color)
 
     def _refresh_materials(self):
         """Заполняет таблицу материалов проверки КУСП."""
         mats = MaterialService.get_filtered_materials(
             self.session,
             self.current_user,
-            show_all_department=self.case_all_dept_chk.isChecked(),
-            status_filter=self.mat_status_cb.currentData(),
-            search_text=self.mat_search_edit.text(),
+            show_all_department=self.ui.case_all_dept_chk.isChecked(),
+            status_filter=self.ui.mat_status_cb.currentData(),
+            search_text=self.ui.mat_search_edit.text(),
         )
-        self.materials_table.setRowCount(len(mats))
+        self.ui.materials_table.setRowCount(len(mats))
         for r, m in enumerate(mats):
             it_num = QTableWidgetItem(m.kusp_number)
             it_num.setData(Qt.UserRole, m.id)
@@ -332,13 +236,13 @@ class MainWindow(QMainWindow):
             else:
                 dl_text, color = LabelsRu.material_status(m.status), "gray"
 
-            self.materials_table.setItem(r, 0, it_num)
-            self.materials_table.setItem(r, 1, QTableWidgetItem(m.kusp_datetime.strftime("%d.%m.%Y %H:%M")))
-            self.materials_table.setItem(r, 2, QTableWidgetItem(m.applicant or "—"))
-            self.materials_table.setItem(r, 3, QTableWidgetItem(m.uk_qualification))
-            self.materials_table.setItem(r, 4, QTableWidgetItem(exec_name))
-            self.materials_table.setItem(r, 5, QTableWidgetItem(dl_text))
-            self._apply_row_color(self.materials_table, r, color)
+            self.ui.materials_table.setItem(r, 0, it_num)
+            self.ui.materials_table.setItem(r, 1, QTableWidgetItem(m.kusp_datetime.strftime("%d.%m.%Y %H:%M")))
+            self.ui.materials_table.setItem(r, 2, QTableWidgetItem(m.applicant or "—"))
+            self.ui.materials_table.setItem(r, 3, QTableWidgetItem(m.uk_qualification))
+            self.ui.materials_table.setItem(r, 4, QTableWidgetItem(exec_name))
+            self.ui.materials_table.setItem(r, 5, QTableWidgetItem(dl_text))
+            self._apply_row_color(self.ui.materials_table, r, color)
 
     def _check_login_deadline_warnings(self):
         """Проверяет предстоящие процессуальные сроки при входе и выводит сводное окно предупреждений."""
@@ -348,7 +252,7 @@ class MainWindow(QMainWindow):
 
         dlg = QDialog(self)
         dlg.setWindowTitle("⚠️ Контроль предстоящих процессуальных сроков при входе")
-        dlg.resize(1040, 440)
+        dlg.resize(1060, 440)
         vl = QVBoxLayout(dlg)
 
         hdr = QLabel(f"<b>Обнаружены дела с приближающимся сроком расследования ({len(warnings)}):</b>")
@@ -356,13 +260,7 @@ class MainWindow(QMainWindow):
         vl.addWidget(hdr)
 
         tbl = QTableWidget(len(warnings), 4)
-        tbl.setHorizontalHeaderLabels([
-            "№ уголовного дела", "Срок до (ост. дн.)", "Категория дела", "Суть предупреждения"
-        ])
-        tbl.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeToContents)
-        tbl.horizontalHeader().setSectionResizeMode(3, QHeaderView.Stretch)
-        tbl.setEditTriggers(QAbstractItemView.NoEditTriggers)
-        tbl.setSelectionBehavior(QAbstractItemView.SelectRows)
+        configure_table(tbl, ["№ УД", "Срок до (ост. дн.)", "Категория дела", "Суть предупреждения"], stretch_col=3)
 
         for r, w in enumerate(warnings):
             it0 = QTableWidgetItem(w["case_number"])
@@ -392,7 +290,7 @@ class MainWindow(QMainWindow):
         """Открывает окно сквозного поиска по всем УД, архиву, материалам КУСП, участникам и вещдокам."""
         dlg = QDialog(self)
         dlg.setWindowTitle("🔍 Сквозной поиск по отделу, архиву, КУСП и вещественным доказательствам")
-        dlg.resize(980, 500)
+        dlg.resize(1000, 500)
         vl = QVBoxLayout(dlg)
 
         q_ed = QLineEdit()
@@ -400,11 +298,7 @@ class MainWindow(QMainWindow):
         vl.addWidget(q_ed)
 
         tbl = QTableWidget(0, 4)
-        tbl.setHorizontalHeaderLabels(["Объект (УД / КУСП)", "Текущий статус", "Где найдено совпадение", "Фабула"])
-        tbl.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeToContents)
-        tbl.horizontalHeader().setSectionResizeMode(3, QHeaderView.Stretch)
-        tbl.setEditTriggers(QAbstractItemView.NoEditTriggers)
-        tbl.setSelectionBehavior(QAbstractItemView.SelectRows)
+        configure_table(tbl, ["Объект (УД / КУСП)", "Текущий статус", "Где найдено совпадение", "Фабула"], stretch_col=3)
         vl.addWidget(tbl, stretch=1)
 
         def _do_search():
@@ -421,16 +315,15 @@ class MainWindow(QMainWindow):
 
         def _open_hit():
             rr = tbl.currentRow()
-            if rr < 0:
-                return
-            kind, obj_id = tbl.item(rr, 0).data(Qt.UserRole)
-            if kind == "case":
-                from sours.ui.case_card_window import CaseCardWindow
-                CaseCardWindow(obj_id, self.current_user, parent=dlg).exec_()
-            else:
-                from sours.ui.material_card_window import MaterialCardWindow
-                MaterialCardWindow(obj_id, self.current_user, parent=dlg).exec_()
-            self._refresh_all()
+            if rr >= 0:
+                kind, obj_id = tbl.item(rr, 0).data(Qt.UserRole)
+                if kind == "case":
+                    from sours.ui.case_card_window import CaseCardWindow
+                    CaseCardWindow(obj_id, self.current_user, parent=dlg).exec_()
+                else:
+                    from sours.ui.material_card_window import MaterialCardWindow
+                    MaterialCardWindow(obj_id, self.current_user, parent=dlg).exec_()
+                self._refresh_all()
 
         q_ed.textChanged.connect(_do_search)
         tbl.doubleClicked.connect(_open_hit)
@@ -442,9 +335,9 @@ class MainWindow(QMainWindow):
         self._refresh_all()
 
     def _open_selected_case(self):
-        row = self.cases_table.currentRow()
+        row = self.ui.cases_table.currentRow()
         if row >= 0:
-            cid = self.cases_table.item(row, 0).data(Qt.UserRole)
+            cid = self.ui.cases_table.item(row, 0).data(Qt.UserRole)
             from sours.ui.case_card_window import CaseCardWindow
             CaseCardWindow(cid, self.current_user, parent=self).exec_()
             self._refresh_all()
@@ -455,9 +348,9 @@ class MainWindow(QMainWindow):
         self._refresh_all()
 
     def _open_selected_material(self):
-        row = self.materials_table.currentRow()
+        row = self.ui.materials_table.currentRow()
         if row >= 0:
-            mid = self.materials_table.item(row, 0).data(Qt.UserRole)
+            mid = self.ui.materials_table.item(row, 0).data(Qt.UserRole)
             from sours.ui.material_card_window import MaterialCardWindow
             MaterialCardWindow(mid, self.current_user, parent=self).exec_()
             self._refresh_all()

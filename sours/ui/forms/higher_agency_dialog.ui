@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ui version="4.0">
+ <class>HigherAgencyDialog</class>
+ <widget class="QDialog" name="HigherAgencyDialog">
+  <property name="geometry">
+   <rect><x>0</x><y>0</y><width>640</width><height>420</height></rect>
+  </property>
+  <property name="windowTitle"><string>📡 Обмен базами данных с вышестоящим следственным органом</string></property>
+  <layout class="QVBoxLayout" name="main_layout">
+   <item>
+    <widget class="QTabWidget" name="tabs">
+     <widget class="QWidget" name="t1">
+      <attribute name="title"><string>1. Выгрузить пакет в вышестоящий орган</string></attribute>
+      <layout class="QFormLayout" name="f1">
+       <item row="0" column="0"><widget class="QLabel" name="lp1"><property name="text"><string>Пароль пакета *:</string></property></widget></item>
+       <item row="0" column="1"><widget class="QLineEdit" name="exp_pwd"><property name="echoMode"><enum>QLineEdit::Password</enum></property><property name="placeholderText"><string>Установите пароль защиты пакета (не менее 4 символов)...</string></property></widget></item>
+       <item row="1" column="1"><widget class="QPushButton" name="btn_exp"><property name="objectName"><string>primaryBtn</string></property><property name="text"><string>📦 Сформировать зашифрованный пакет (.armpkg)</string></property></widget></item>
+      </layout>
+     </widget>
+     <widget class="QWidget" name="t2">
+      <attribute name="title"><string>2. Принять пакет из подразделения</string></attribute>
+      <layout class="QFormLayout" name="f2">
+       <item row="0" column="0"><widget class="QLabel" name="lp2"><property name="text"><string>Пароль пакета *:</string></property></widget></item>
+       <item row="0" column="1"><widget class="QLineEdit" name="imp_pwd"><property name="echoMode"><enum>QLineEdit::Password</enum></property><property name="placeholderText"><string>Введите пароль, переданный подразделением...</string></property></widget></item>
+       <item row="1" column="1"><widget class="QPushButton" name="btn_imp"><property name="objectName"><string>successBtn</string></property><property name="text"><string>📥 Загрузить и объединить пакет (.armpkg)</string></property></widget></item>
+      </layout>
+     </widget>
+     <widget class="QWidget" name="t3">
+      <attribute name="title"><string>3. Прямая передача по сети (PostgreSQL)</string></attribute>
+      <layout class="QFormLayout" name="f3">
+       <item row="0" column="0"><widget class="QLabel" name="lh"><property name="text"><string>IP / Хост сервера:</string></property></widget></item>
+       <item row="0" column="1"><widget class="QLineEdit" name="pg_host"><property name="text"><string>127.0.0.1</string></property></widget></item>
+       <item row="1" column="0"><widget class="QLabel" name="lpt"><property name="text"><string>Порт:</string></property></widget></item>
+       <item row="1" column="1"><widget class="QSpinBox" name="pg_port"/></item>
+       <item row="2" column="0"><widget class="QLabel" name="ldb"><property name="text"><string>База данных управления:</string></property></widget></item>
+       <item row="2" column="1"><widget class="QLineEdit" name="pg_db"><property name="text"><string>arm_central_db</string></property></widget></item>
+       <item row="3" column="0"><widget class="QLabel" name="lu"><property name="text"><string>Пользователь:</string></property></widget></item>
+       <item row="3" column="1"><widget class="QLineEdit" name="pg_user"><property name="text"><string>arm_user</string></property></widget></item>
+       <item row="4" column="0"><widget class="QLabel" name="lpw"><property name="text"><string>Пароль:</string></property></widget></item>
+       <item row="4" column="1"><widget class="QLineEdit" name="pg_pass"><property name="echoMode"><enum>QLineEdit::Password</enum></property></widget></item>
+       <item row="5" column="1"><widget class="QPushButton" name="btn_push"><property name="objectName"><string>primaryBtn</string></property><property name="text"><string>🚀 Передать данные на сервер управления</string></property></widget></item>
+      </layout>
+     </widget>
+    </widget>
+   </item>
+  </layout>
+ </widget>
+ <resources/>
+ <connections/>
+</ui>
+

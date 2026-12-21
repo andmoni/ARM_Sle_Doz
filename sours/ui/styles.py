@@ -4,7 +4,7 @@
 """
 =========================
 Created on 06.12.2026
-Last_edit: 12.12.2026
+Last_edit: 14.12.2026
 @author: andrej (andmoni@yandex.ru)
 =========================
 """
@@ -91,13 +91,14 @@ QTabWidget::pane {
 
 QTabBar {
     qproperty-elideMode: ElideNone;
-    qproperty-expanding: false;
 }
 
+/* Невыделенная вкладка: обычная толщина шрифта, боковые отступы 14 px */
 QTabBar::tab {
     background-color: #E2E8F0;
     color: #334155;
-    padding: 8px 18px;
+    font-weight: normal;
+    padding: 7px 14px;
     border: 1px solid #CBD5E1;
     border-top-left-radius: 5px;
     border-top-right-radius: 5px;
@@ -105,11 +106,19 @@ QTabBar::tab {
     min-height: 22px;
 }
 
+/* Выделенная вкладка: полужирный шрифт, боковые отступы 12 px компенсируют ширину жирного текста */
 QTabBar::tab:selected {
     background-color: #FFFFFF;
     color: #1E3A8A;
     font-weight: bold;
+    padding: 7px 12px;
+    border-top: 3px solid #1E3A8A;
     border-bottom: 1px solid #FFFFFF;
+}
+
+QTabBar::tab:hover:!selected {
+    background-color: #F1F5F9;
+    color: #0F172A;
 }
 
 QTableWidget, QTreeWidget, QListWidget {
@@ -120,11 +129,12 @@ QTableWidget, QTreeWidget, QListWidget {
     selection-color: #1E3A8A;
 }
 
+/* Заголовки таблиц: жирный текст + по 2 px справа и слева */
 QHeaderView::section {
     background-color: #F1F5F9;
     color: #0F172A;
     font-weight: bold;
-    padding: 6px 10px;
+    padding: 6px 2px;
     min-height: 26px;
     border: 1px solid #CBD5E1;
 }
