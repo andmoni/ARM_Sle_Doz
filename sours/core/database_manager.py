@@ -22,7 +22,7 @@ from sours.models.user import User
 from sours.models.criminal_case import CriminalCase
 from sours.models.crime_episode import CrimeEpisode
 from sours.models.case_decision import CaseDecision
-from sours.models.case_group import CaseGroup
+from sours.models.case_group_member import CaseGroupMember
 from sours.models.participant import Participant
 from sours.models.inspection import Inspection
 from sours.models.examination import Examination
@@ -41,7 +41,7 @@ SYNC_MODELS: List[Type] = [
     CriminalCase,
     CrimeEpisode,
     CaseDecision,
-    CaseGroup,
+    CaseGroupMember,
     Participant,
     Inspection,
     Examination,
@@ -54,43 +54,6 @@ SYNC_MODELS: List[Type] = [
     AuditLog,
 ]
 
-AUTO_MIGRATIONS = [
-    ("employees", "prosecutor_department_id", "VARCHAR(36)"),
-    ("employees", "prosecutor_fio", "VARCHAR(150)"),
-    ("employees", "court_department_id", "VARCHAR(36)"),
-    ("employees", "court_head_fio", "VARCHAR(150)"),
-    ("criminal_cases", "damage_amount", "FLOAT DEFAULT 0.0"),
-    ("criminal_cases", "suspended_operations_amount", "FLOAT DEFAULT 0.0"),
-    ("criminal_cases", "seized_property_amount", "FLOAT DEFAULT 0.0"),
-    ("criminal_cases", "compensated_damage_amount", "FLOAT DEFAULT 0.0"),
-    ("examinations", "expected_date", "DATE"),
-    ("examinations", "request_type", "VARCHAR(30) DEFAULT 'examination'"),
-    ("work_plans", "duration_minutes", "INTEGER DEFAULT 60"),
-    ("work_plans", "participant_id", "VARCHAR(36)"),
-    ("work_plans", "room_number", "VARCHAR(40)"),
-    ("departments", "is_root_system", "BOOLEAN DEFAULT 0"),
-    ("departments", "website", "VARCHAR(200)"),
-    ("departments", "email", "VARCHAR(150)"),
-    ("departments", "phone", "VARCHAR(150)"),
-    ("departments", "extra_info", "TEXT"),
-    ("departments", "chief_employee_id", "VARCHAR(36)"),
-    ("departments", "prosecutor_dept_id", "VARCHAR(36)"),
-    ("departments", "court_dept_id", "VARCHAR(36)"),
-    ("departments", "has_corner_stamp", "BOOLEAN DEFAULT 0"),
-    ("departments", "heraldic_image_path", "VARCHAR(350)"),
-    ("departments", "stamp_show_short_name", "BOOLEAN DEFAULT 1"),
-    ("departments", "stamp_show_subdivision", "BOOLEAN DEFAULT 0"),
-    ("departments", "stamp_show_website", "BOOLEAN DEFAULT 1"),
-    ("departments", "stamp_show_email", "BOOLEAN DEFAULT 1"),
-    ("departments", "stamp_show_phone", "BOOLEAN DEFAULT 1"),
-    ("inspection_materials", "crime_end_datetime", "DATETIME"),
-    ("inspection_materials", "service_unit", "VARCHAR(200)"),
-    ("inspection_materials", "checker_employee_info", "VARCHAR(300)"),
-    ("criminal_cases", "initiated_in_division", "VARCHAR(400)"),
-    ("criminal_cases", "suspected_person_text", "VARCHAR(300)"),
-    ("criminal_cases", "source_material_id", "VARCHAR(36)"),
-
-]
 
 class DatabaseManager:
     """Менеджер подключений SQLite (Offline-First) и PostgreSQL с автомиграцией и синхронизацией."""
