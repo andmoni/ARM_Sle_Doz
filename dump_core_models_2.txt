@@ -1,0 +1,931 @@
+
+=== FILE: sours\core\settings_service.py ===
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+
+"""
+=========================
+Created on 06.12.2026
+Last_edit: 14.12.2026
+@author: andrej (andmoni@yandex.ru)
+=========================
+"""
+
+import json
+import re
+import shutil
+from pathlib import Path
+from typing import Dict, Any
+from docx.shared import Mm, Pt
+from docx.enum.section import WD_ORIENT
+
+from sours.core.app_config import AppConfig
+
+# Стандартные подкаталоги уголовного дела для хранения сформированных процессуальных документов
+CASE_SUBFOLDERS = (
+    "постановления",
+    "протоколы допросов",
+    "запросы и поручения",
+    "обвинительное заключение",
+)
+
+# Параметры приложения по умолчанию (включая оформление документов, БД и настройки конвертера показаний)
+DEFAULT_SETTINGS: Dict[str, Any] = {
+    "export_dir": str(getattr(AppConfig, "EXPORTS_DIR", AppConfig.BASE_DIR / "exports")),
+    "page_size": "A4",
+    "orientation": "portrait",
+    "margin_left_mm": 30.0,
+    "margin_right_mm": 15.0,
+    "margin_top_mm": 20.0,
+    "margin_bottom_mm": 20.0,
+    "font_name": "Times New Roman",
+    "font_size_pt": 14,
+    "inactivity_lock_minutes": 15,
+    "pg_host": "127.0.0.1",
+    "pg_port": 5432,
+    "pg_db": "arm_db",
+    "pg_user": "arm_user",
+    "pg_password": "arm_pass",
+    "update_source_type": "http",
+    "update_source_path": "",
+    "auto_check_updates": True,
+    # Настройки конвертера показаний (типографика, даты, подсветка замен, единый шрифт)
+    "converter_options": {
+        "disambiguate_third_person": True,
+        "short_dates": True,
+        "remove_newlines": True,
+        "remove_tabs": True,
+        "space_after_punct": True,
+        "no_space_before_punct": True,
+        "collapse_spaces": True,
+        "use_prefix": True,
+        "prefix_text": "о том, что ",
+        "use_suffix": False,
+        "suffix_text": "",
+        "highlight_changes": True,
+        "highlight_color": "#FEF08A",
+        "normalize_font": True,
+        "font_family": "Times New Roman",
+        "font_size_pt": 13,
+    },
+}
+
+class SettingsService:
+    """Сервис чтения, сохранения и сброса настроек рабочего места в data/app_settings.json."""
+
+    SETTINGS_FILE = AppConfig.DATA_DIR / "app_settings.json"
+
+    @classmethod
+    def load(cls) -> Dict[str, Any]:
+        """Загружает настройки из JSON-файла, дополняя отсутствующие ключи значениями по умолчанию."""
+        AppConfig.DATA_DIR.mkdir(parents=True, exist_ok=True)
+        merged = dict(DEFAULT_SETTINGS)
+        merged["converter_options"] = dict(DEFAULT_SETTINGS["converter_options"])
+
+        if cls.SETTINGS_FILE.exists():
+            try:
+                raw = json.loads(cls.SETTINGS_FILE.read_text(encoding="utf-8"))
+                if isinstance(raw, dict):
+                    conv_raw = raw.pop("converter_options", None)
+                    merged.update(raw)
+                    if isinstance(conv_raw, dict):
+                        merged["converter_options"].update(conv_raw)
+            except Exception:
+                pass
+        return merged
+
+    @classmethod
+    def save(cls, updates: Dict[str, Any]) -> Dict[str, Any]:
+        """Обновляет и сохраняет словарь настроек в файл data/app_settings.json."""
+        current = cls.load()
+        if "converter_options" in updates and isinstance(updates["converter_options"], dict):
+            current["converter_options"].update(updates["converter_options"])
+            rest = {k: v for k, v in updates.items() if k != "converter_options"}
+            current.update(rest)
+        else:
+            current.update(updates)
+        cls.SETTINGS_FILE.write_text(json.dumps(current, ensure_ascii=False, indent=2), encoding="utf-8")
+        return current
+
+    @classmethod
+    def reset_defaults(cls) -> Dict[str, Any]:
+        """Сбрасывает настройки к исходным значениям по умолчанию."""
+        fresh = dict(DEFAULT_SETTINGS)
+        fresh["converter_options"] = dict(DEFAULT_SETTINGS["converter_options"])
+        cls.SETTINGS_FILE.write_text(json.dumps(fresh, ensure_ascii=False, indent=2), encoding="utf-8")
+        return fresh
+
+    @classmethod
+    def get_export_dir(cls) -> Path:
+        """Возвращает путь к корневому каталогу сохранения дел и материалов КУСП."""
+        fallback = getattr(AppConfig, "EXPORTS_DIR", AppConfig.BASE_DIR / "exports")
+        p = Path(cls.load().get("export_dir") or fallback)
+        p.mkdir(parents=True, exist_ok=True)
+        return p
+
+    @classmethod
+    def get_postgres_url(cls) -> str:
+        """Формирует строку подключения SQLAlchemy к серверу PostgreSQL."""
+        s = cls.load()
+        return (
+            f"postgresql+psycopg2://{s['pg_user']}:{s['pg_password']}"
+            f"@{s['pg_host']}:{int(s['pg_port'])}/{s['pg_db']}"
+        )
+
+    @staticmethod
+    def sanitize_folder_name(raw_name: str) -> str:
+        """Очищает номер дела или ФИО от символов, недопустимых в именах каталогов Windows/Linux."""
+        cleaned = re.sub(r'[\\/:*?"<>|]+', "_", (raw_name or "").strip())
+        return cleaned.strip(" ._") or "Без_номера"
+
+    @classmethod
+    def ensure_case_tree(cls, case) -> Path:
+        """Создаёт и возвращает структуру подкаталогов уголовного дела на диске."""
+        folder_name = f"УД_{cls.sanitize_folder_name(getattr(case, 'case_number', 'Дело'))}"
+        root = cls.get_export_dir() / folder_name
+        for sub in CASE_SUBFOLDERS:
+            (root / sub).mkdir(parents=True, exist_ok=True)
+        return root
+
+    @classmethod
+    def apply_to_docx(cls, doc, is_table_doc: bool = False) -> None:
+        """Применяет параметры страницы, полей, шрифта и кегля к документу Word (для таблиц кегль уменьшается)."""
+        s = cls.load()
+        page_size = s.get("page_size", "A4")
+        orient = s.get("orientation", "portrait")
+        m_left = float(s.get("margin_left_mm", 30.0))
+        m_right = float(s.get("margin_right_mm", 15.0))
+        m_top = float(s.get("margin_top_mm", 20.0))
+        m_bottom = float(s.get("margin_bottom_mm", 20.0))
+        font_name = s.get("font_name", "Times New Roman")
+        base_size = int(s.get("font_size_pt", 14))
+        table_size = max(10, base_size - 2) if is_table_doc else base_size
+
+        # Базовые размеры листа (в мм) для книжной ориентации
+        dims = {"A4": (210.0, 297.0), "A5": (148.0, 210.0), "Letter": (215.9, 279.4)}
+        w_mm, h_mm = dims.get(page_size, (210.0, 297.0))
+
+        for section in doc.sections:
+            if orient == "landscape":
+                section.orientation = WD_ORIENT.LANDSCAPE
+                section.page_width = Mm(h_mm)
+                section.page_height = Mm(w_mm)
+            else:
+                section.orientation = WD_ORIENT.PORTRAIT
+                section.page_width = Mm(w_mm)
+                section.page_height = Mm(h_mm)
+
+            section.left_margin = Mm(m_left)
+            section.right_margin = Mm(m_right)
+            section.top_margin = Mm(m_top)
+            section.bottom_margin = Mm(m_bottom)
+
+        # Настройка базового стиля Normal
+        normal_style = doc.styles["Normal"]
+        normal_style.font.name = font_name
+        normal_style.font.size = Pt(base_size)
+
+        # Применение выбранного шрифта и кегля ко всем абзацам и таблицам документа
+        for p in doc.paragraphs:
+            for r in p.runs:
+                r.font.name = font_name
+                r.font.size = Pt(base_size)
+
+        for tbl in doc.tables:
+            for row in tbl.rows:
+                for cell in row.cells:
+                    for p in cell.paragraphs:
+                        for r in p.runs:
+                            r.font.name = font_name
+                            r.font.size = Pt(table_size)
+
+    @classmethod
+    def copy_joined_case_folder(cls, main_case, joined_case) -> None:
+        """Копирует документы из каталога присоединённого УД в подкаталог основного дела (ст. 153 УПК РФ)."""
+
+        src_root = cls.ensure_case_tree(joined_case)
+        dst_root = cls.ensure_case_tree(main_case)
+        joined_tag = cls.sanitize_folder_name(getattr(joined_case, "case_number", "присоединённое"))
+        for sub_dir in src_root.iterdir():
+            if not sub_dir.is_dir():
+                continue
+            target_sub = dst_root / sub_dir.name
+            target_sub.mkdir(parents=True, exist_ok=True)
+            for f in sub_dir.iterdir():
+                if f.is_file():
+                    dst_file = target_sub / f"[УД_{joined_tag}]_{f.name}"
+                    if not dst_file.exists():
+                        shutil.copy2(str(f), str(dst_file))
+
+=== FILE: sours\core\theme_manager.py ===
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+
+"""
+=========================
+Created on 06.12.2026
+Last_edit: 20.12.2026
+@author: andrej (andmoni@yandex.ru)
+=========================
+"""
+
+from PyQt5.QtWidgets import QApplication
+from PyQt5.QtGui import QFont
+
+class ThemeManager:
+    """Менеджер оформления и глобальной таблицы стилей QSS приложения."""
+
+    @staticmethod
+    def apply_theme(app: QApplication) -> None:
+        """Применяет современную светлую тему оформления и шрифт Segoe UI ко всему приложению."""
+        app.setFont(QFont("Segoe UI", 10))
+        app.setStyleSheet(
+            """
+            QWidget {
+                background-color: #F8FAFC;
+                color: #0F172A;
+                font-family: "Segoe UI", Arial, sans-serif;
+                font-size: 10pt;
+            }
+            QMainWindow, QDialog {
+                background-color: #F8FAFC;
+            }
+            QGroupBox {
+                background-color: #FFFFFF;
+                border: 1px solid #CBD5E1;
+                border-radius: 6px;
+                margin-top: 12px;
+                padding-top: 10px;
+                font-weight: bold;
+                color: #1E3A8A;
+            }
+            QGroupBox::title {
+                subcontrol-origin: margin;
+                left: 10px;
+                padding: 0 6px;
+            }
+            QLineEdit, QTextEdit, QPlainTextEdit, QComboBox, QDateEdit, QDateTimeEdit, QSpinBox, QDoubleSpinBox {
+                background-color: #FFFFFF;
+                border: 1px solid #CBD5E1;
+                border-radius: 5px;
+                padding: 5px 8px;
+                selection-background-color: #2563EB;
+                selection-color: #FFFFFF;
+            }
+            QLineEdit:focus, QTextEdit:focus, QComboBox:focus, QDateEdit:focus, QDateTimeEdit:focus {
+                border: 1px solid #2563EB;
+            }
+            QPushButton {
+                background-color: #FFFFFF;
+                color: #1E293B;
+                border: 1px solid #CBD5E1;
+                border-radius: 5px;
+                padding: 6px 14px;
+                font-weight: 600;
+            }
+            QPushButton:hover {
+                background-color: #EFF6FF;
+                border-color: #93C5FD;
+            }
+            QPushButton#primaryBtn {
+                background-color: #2563EB;
+                color: #FFFFFF;
+                border: 1px solid #1D4ED8;
+            }
+            QPushButton#primaryBtn:hover {
+                background-color: #1D4ED8;
+            }
+            QPushButton#successBtn {
+                background-color: #16A34A;
+                color: #FFFFFF;
+                border: 1px solid #15803D;
+            }
+            QPushButton#successBtn:hover {
+                background-color: #15803D;
+            }
+            QPushButton#dangerBtn {
+                background-color: #DC2626;
+                color: #FFFFFF;
+                border: 1px solid #B91C1C;
+            }
+            QTabWidget::pane {
+                border: 1px solid #CBD5E1;
+                background-color: #FFFFFF;
+                border-radius: 5px;
+            }
+            QTabBar::tab {
+                background: #E2E8F0;
+                color: #1E293B;
+                border: 1px solid #CBD5E1;
+                border-bottom: none;
+                border-top-left-radius: 6px;
+                border-top-right-radius: 6px;
+                padding: 8px 26px;
+                margin-right: 4px;
+                font-weight: 600;
+            }
+            QTabBar::tab:selected {
+                background: #FFFFFF;
+                color: #1E3A8A;
+                font-weight: bold;
+                border-bottom: 2px solid #2563EB;
+            }
+            QTableWidget, QTreeWidget, QListWidget {
+                background-color: #FFFFFF;
+                alternate-background-color: #F8FAFC;
+                border: 1px solid #CBD5E1;
+                border-radius: 5px;
+                gridline-color: #E2E8F0;
+                selection-background-color: #DBEAFE;
+                selection-color: #1E3A8A;
+            }
+            QHeaderView::section {
+                background-color: #F1F5F9;
+                color: #0F172A;
+                font-weight: bold;
+                padding: 7px 22px;
+                border: none;
+                border-right: 1px solid #CBD5E1;
+                border-bottom: 1px solid #CBD5E1;
+            }
+            """
+        )
+
+=== FILE: sours\models\__init__.py ===
+# -*- coding: utf-8 -*-
+
+=== FILE: sours\models\audit_log.py ===
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+
+"""
+=========================
+Created on 06.12.2026
+Last_edit: 11.12.2026
+@author: andrej (andmoni@yandex.ru)
+=========================
+"""
+
+from datetime import datetime
+from sqlalchemy import Column, String, DateTime, Text, ForeignKey
+from sours.models.base import Base, BaseModelMixin
+
+class AuditLog(BaseModelMixin, Base):
+    """Запись сквозного журнала аудита информационной безопасности."""
+
+    __tablename__ = "audit_logs"
+
+    entity_name = Column(String(80), nullable=False)
+    entity_id = Column(String(36), nullable=False)
+    case_id = Column(String(36), ForeignKey("criminal_cases.id"), nullable=True)
+    action_type = Column(String(40), nullable=False)
+    changed_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    changed_by_id = Column(String(36), ForeignKey("employees.id"), nullable=True)
+    changed_by_snapshot = Column(String(300), nullable=True)
+    changes_diff = Column(Text, nullable=True)
+
+=== FILE: sours\models\base.py ===
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+
+"""
+=========================
+Created on 06.12.2026
+Last_edit: 11.12.2026
+@author: andrej (andmoni@yandex.ru)
+=========================
+"""
+
+import uuid
+from datetime import datetime
+from sqlalchemy import Column, String, DateTime, Boolean
+from sqlalchemy.orm import declarative_base
+
+Base = declarative_base()
+
+class BaseModelMixin:
+    """Базовый миксин с UUID, метками времени и поддержкой мягкого удаления."""
+
+    id = Column(String(36), primary_key=True, default=lambda: str(uuid.uuid4()))
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow, nullable=False)
+    is_deleted = Column(Boolean, default=False, nullable=False)
+
+=== FILE: sours\models\case_decision.py ===
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+
+"""
+=========================
+Created on 06.12.2026
+Last_edit: 11.12.2026
+@author: andrej (andmoni@yandex.ru)
+=========================
+"""
+
+from sqlalchemy import Column, String, Integer, Date, Text, ForeignKey
+from sqlalchemy.orm import relationship
+from sours.models.base import Base, BaseModelMixin
+
+class CaseDecision(BaseModelMixin, Base):
+    """Процессуальное решение по уголовному делу (продление, приостановление, возобновление, соединение)."""
+
+    __tablename__ = "case_decisions"
+
+    case_id = Column(String(36), ForeignKey("criminal_cases.id"), nullable=False)
+    decision_type = Column(String(40), nullable=False)
+    decision_date = Column(Date, nullable=False)
+    grounds_article = Column(String(120), nullable=True)
+    suspension_clause = Column(String(20), nullable=True)
+    total_months = Column(Integer, nullable=True)
+    extra_days = Column(Integer, nullable=True)
+    new_deadline_date = Column(Date, nullable=True)
+    notes = Column(Text, nullable=True)
+
+    case = relationship("CriminalCase", back_populates="decisions")
+
+=== FILE: sours\models\case_group.py ===
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+
+"""
+=========================
+Created on 06.12.2026
+Last_edit: 11.12.2026
+@author: andrej (andmoni@yandex.ru)
+=========================
+"""
+
+from sqlalchemy import Column, String, Boolean, ForeignKey
+from sqlalchemy.orm import relationship
+from sours.models.base import Base, BaseModelMixin
+
+class CaseGroup(BaseModelMixin, Base):
+    """Состав следственной группы / группы дознавателей (ст. 163, 223.2 УПК РФ)."""
+
+    __tablename__ = "case_groups"
+
+    case_id = Column(String(36), ForeignKey("criminal_cases.id"), nullable=False)
+    employee_id = Column(String(36), ForeignKey("employees.id"), nullable=False)
+    is_leader = Column(Boolean, default=False, nullable=False)
+
+    employee = relationship("Employee")
+
+=== FILE: sours\models\case_group_member.py ===
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+
+"""
+=========================
+Created on 20.12.2026
+Last_edit: 20.12.2026
+@author: andrej (andmoni@yandex.ru)
+=========================
+"""
+
+from sqlalchemy import Column, String, Date, Boolean, ForeignKey
+from sqlalchemy.orm import relationship
+from sours.models.base import Base, BaseModelMixin
+
+class CaseGroupMember(BaseModelMixin, Base):
+    """Модель участника следственной группы (ст. 163 УПК РФ) или группы дознавателей (ст. 223.2 УПК РФ)."""
+
+    __tablename__ = "case_group_members"
+
+    case_id = Column(String(36), ForeignKey("criminal_cases.id"), nullable=False, index=True)
+    employee_id = Column(String(36), ForeignKey("employees.id"), nullable=False, index=True)
+    is_leader = Column(Boolean, default=False, nullable=False)
+    included_date = Column(Date, nullable=True)
+
+    criminal_case = relationship("CriminalCase", back_populates="group_members")
+    employee = relationship("Employee", foreign_keys=[employee_id])
+
+=== FILE: sours\models\case_inventory.py ===
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+
+"""
+=========================
+Created on 06.12.2026
+Last_edit: 15.12.2026
+@author: andrej (andmoni@yandex.ru)
+=========================
+"""
+
+from sqlalchemy import Column, String, Integer, Date, Text, Boolean, ForeignKey
+from sqlalchemy.orm import relationship
+from sours.models.base import Base, BaseModelMixin
+
+class CaseInventory(BaseModelMixin, Base):
+    """Запись внутренней описи томов уголовного дела или материала досудебной проверки КУСП."""
+
+    __tablename__ = "case_inventory"
+
+    case_id = Column(String(36), ForeignKey("criminal_cases.id"), nullable=True)
+    material_id = Column(String(36), ForeignKey("inspection_materials.id"), nullable=True)
+    volume_number = Column(Integer, default=1, nullable=False)
+    order_number = Column(Integer, default=1, nullable=False)
+    force_new_volume = Column(Boolean, default=False, nullable=False)
+    document_title = Column(String(350), nullable=False)
+    document_date = Column(Date, nullable=True)
+    chronometry_time = Column(String(20), nullable=True)
+    pages_count = Column(Integer, default=1, nullable=False)
+    page_start = Column(Integer, default=1, nullable=False)
+    page_end = Column(Integer, default=1, nullable=False)
+    participant_id = Column(String(36), ForeignKey("participants.id"), nullable=True)
+    evidence_text = Column(Text, nullable=True)
+    reference_text = Column(Text, nullable=True)
+
+    case = relationship("CriminalCase", back_populates="inventory_items")
+    material = relationship("InspectionMaterial")
+    participant = relationship("Participant")
+
+=== FILE: sours\models\crime_episode.py ===
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+
+"""
+=========================
+Created on 06.12.2026
+Last_edit: 11.12.2026
+@author: andrej (andmoni@yandex.ru)
+=========================
+"""
+
+from sqlalchemy import Column, String, Integer, Date, DateTime, ForeignKey
+from sqlalchemy.orm import relationship
+from sours.models.base import Base, BaseModelMixin
+from sours.services.uk_jurisdiction_service import UkJurisdictionService
+
+class CrimeEpisode(BaseModelMixin, Base):
+    """Эпизод преступной деятельности с 7-значным кодом квалификации (СССССЧЧ) и сроком давности."""
+
+    __tablename__ = "crime_episodes"
+
+    case_id = Column(String(36), ForeignKey("criminal_cases.id"), nullable=False)
+    kusp_number = Column(String(80), nullable=False)
+    kusp_date = Column(Date, nullable=True)
+    applicant = Column(String(250), nullable=True)
+    crime_place = Column(String(250), nullable=True)
+    crime_start_datetime = Column(DateTime, nullable=True)
+    uk_code = Column(Integer, nullable=False, default=1580010)
+    uk_points = Column(String(60), nullable=True)
+    crime_severity = Column(String(30), nullable=True)
+    statute_of_limitations_date = Column(Date, nullable=True)
+
+    case = relationship("CriminalCase", back_populates="episodes")
+
+    @property
+    def uk_qualification(self) -> str:
+        """Формирует строковое представление квалификации (например, 'п. «в» ч. 2 ст. 158 УК РФ')."""
+        return UkJurisdictionService.format_qualification(self.uk_code, self.uk_points)
+
+=== FILE: sours\models\criminal_case.py ===
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+
+"""
+=========================
+Created on 06.12.2026
+Last_edit: 21.12.2026
+@author: andrej (andmoni@yandex.ru)
+=========================
+"""
+
+from sqlalchemy import Column, String, Date, DateTime, Boolean, Float, Text, ForeignKey
+from sqlalchemy.orm import relationship
+from sours.models.base import Base, BaseModelMixin
+
+class CriminalCase(BaseModelMixin, Base):
+    """Основная модель уголовного дела с учётом сроков, ущерба, ареста имущества и возмещённого вреда."""
+
+    __tablename__ = "criminal_cases"
+
+    case_number = Column(String(80), unique=True, nullable=False)
+    initiation_datetime = Column(DateTime, nullable=False)
+    initiation_place = Column(String(200), nullable=False)
+    initiator_employee_id = Column(String(36), ForeignKey("employees.id"), nullable=True)
+    initiator_snapshot = Column(String(300), nullable=True)
+    initiation_grounds = Column(String(250), nullable=True)
+    short_summary = Column(String(500), nullable=False)
+    full_plot = Column(Text, nullable=True)
+
+    lead_investigator_id = Column(String(36), ForeignKey("employees.id"), nullable=True)
+    investigation_form = Column(String(40), nullable=False, default="preliminary_investigation")
+    is_urgent_157 = Column(Boolean, default=False, nullable=False)
+    status = Column(String(40), nullable=False, default="in_progress")
+    current_deadline = Column(Date, nullable=True)
+    parent_case_id = Column(String(36), ForeignKey("criminal_cases.id"), nullable=True)
+
+    # Показатели материального ущерба и обеспечительных мер (руб.)
+    damage_amount = Column(Float, default=0.0, nullable=False)
+    suspended_operations_amount = Column(Float, default=0.0, nullable=False)
+    seized_property_amount = Column(Float, default=0.0, nullable=False)
+    compensated_damage_amount = Column(Float, default=0.0, nullable=False)
+
+    # Новые реквизиты возбуждения дела («где?», «в отношении кого?») и связь с материалом КУСП
+    initiated_in_division = Column(String(400), nullable=True)
+    suspected_person_text = Column(String(300), nullable=True)
+    source_material_id = Column(String(36), ForeignKey("inspection_materials.id"), nullable=True)
+
+    initiator_employee = relationship("Employee", foreign_keys=[initiator_employee_id])
+    lead_investigator = relationship("Employee", foreign_keys=[lead_investigator_id])
+    parent_case = relationship("CriminalCase", remote_side="CriminalCase.id", backref="joined_cases")
+    group_members = relationship("CaseGroupMember", back_populates="criminal_case", cascade="all, delete-orphan")
+    group_members = relationship("CaseGroup", cascade="all, delete-orphan")
+    episodes = relationship("CrimeEpisode", back_populates="case")
+    decisions = relationship("CaseDecision", back_populates="case")
+    participants = relationship("Participant", back_populates="case")
+    inspections = relationship("Inspection", back_populates="case")
+    examinations = relationship("Examination", back_populates="case")
+    evidence = relationship("Evidence", back_populates="case")
+    inventory_items = relationship("CaseInventory", back_populates="case")
+    work_plans = relationship("WorkPlan", back_populates="case")
+    instructions = relationship("SupervisorInstruction", back_populates="case")
+
+=== FILE: sours\models\department.py ===
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+
+"""
+=========================
+Created on 06.12.2026
+Last_edit: 20.12.2026
+@author: andrej (andmoni@yandex.ru)
+=========================
+"""
+
+from sqlalchemy import Column, String, Text, Boolean, ForeignKey
+from sqlalchemy.orm import relationship
+from sours.models.base import Base, BaseModelMixin
+
+class Department(BaseModelMixin, Base):
+    """Модель органа или подразделения в иерархии подчинения с настройками углового штампа."""
+
+    __tablename__ = "departments"
+
+    name = Column(String(300), nullable=False)
+    short_name = Column(String(120), nullable=True)
+    agency_type = Column(String(50), default="ovd_investigation", nullable=False)
+    region_name = Column(String(120), nullable=True)
+    is_root_system = Column(Boolean, default=False, nullable=False)
+
+    # Контактные и служебные реквизиты подразделения
+    postal_address = Column(String(350), nullable=True)
+    website = Column(String(200), nullable=True)
+    email = Column(String(150), nullable=True)
+    phone = Column(String(150), nullable=True)
+    extra_info = Column(Text, nullable=True)
+
+    # Настройки углового штампа (ГОСТ Р 7.0.97-2016)
+    has_corner_stamp = Column(Boolean, default=False, nullable=False)
+    heraldic_image_path = Column(String(350), nullable=True)
+    stamp_show_short_name = Column(Boolean, default=True, nullable=False)
+    stamp_show_subdivision = Column(Boolean, default=False, nullable=False)
+    stamp_show_website = Column(Boolean, default=True, nullable=False)
+    stamp_show_email = Column(Boolean, default=True, nullable=False)
+    stamp_show_phone = Column(Boolean, default=True, nullable=False)
+
+    # Иерархия подчинения и привязки к руководителю, прокуратуре и суду
+    parent_id = Column(String(36), ForeignKey("departments.id"), nullable=True)
+    chief_employee_id = Column(String(36), ForeignKey("employees.id"), nullable=True)
+    prosecutor_dept_id = Column(String(36), ForeignKey("departments.id"), nullable=True)
+    court_dept_id = Column(String(36), ForeignKey("departments.id"), nullable=True)
+
+    parent = relationship("Department", remote_side="Department.id", foreign_keys=[parent_id], backref="children")
+    chief_employee = relationship("Employee", foreign_keys=[chief_employee_id])
+    prosecutor_dept = relationship("Department", remote_side="Department.id", foreign_keys=[prosecutor_dept_id])
+    court_dept = relationship("Department", remote_side="Department.id", foreign_keys=[court_dept_id])
+
+=== FILE: sours\models\employee.py ===
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+
+"""
+=========================
+Created on 06.12.2026
+Last_edit: 11.12.2026
+@author: andrej (andmoni@yandex.ru)
+=========================
+"""
+
+from sqlalchemy import Column, String, Boolean, ForeignKey
+from sqlalchemy.orm import relationship
+from sours.models.base import Base, BaseModelMixin
+
+class Employee(BaseModelMixin, Base):
+    """Карточка сотрудника с привязкой к подразделению, надзирающей прокуратуре и суду."""
+
+    __tablename__ = "employees"
+
+    last_name = Column(String(100), nullable=False)
+    first_name = Column(String(100), nullable=False)
+    middle_name = Column(String(100), nullable=True)
+    rank = Column(String(100), nullable=True)
+    position = Column(String(150), nullable=False)
+    department_id = Column(String(36), ForeignKey("departments.id"), nullable=True)
+    is_head = Column(Boolean, default=False, nullable=False)
+    can_approve = Column(Boolean, default=False, nullable=False)
+
+    prosecutor_department_id = Column(String(36), ForeignKey("departments.id"), nullable=True)
+    prosecutor_fio = Column(String(150), nullable=True)
+    court_department_id = Column(String(36), ForeignKey("departments.id"), nullable=True)
+    court_head_fio = Column(String(150), nullable=True)
+
+    department = relationship("Department", foreign_keys=[department_id])
+    prosecutor_department = relationship("Department", foreign_keys=[prosecutor_department_id])
+    court_department = relationship("Department", foreign_keys=[court_department_id])
+
+    @property
+    def full_name(self) -> str:
+        """Возвращает полное ФИО сотрудника."""
+        return " ".join(p for p in (self.last_name, self.first_name, self.middle_name) if p)
+
+=== FILE: sours\models\evidence.py ===
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+
+"""
+=========================
+Created on 06.12.2026
+Last_edit: 11.12.2026
+@author: andrej (andmoni@yandex.ru)
+=========================
+"""
+
+from sqlalchemy import Column, String, Text, ForeignKey
+from sqlalchemy.orm import relationship
+from sours.models.base import Base, BaseModelMixin
+
+class Evidence(BaseModelMixin, Base):
+    """Вещественное доказательство / изъятый предмет (ст. 81–82 УПК РФ) с привязкой к месту хранения."""
+
+    __tablename__ = "evidence"
+
+    case_id = Column(String(36), ForeignKey("criminal_cases.id"), nullable=True)
+    material_id = Column(String(36), ForeignKey("inspection_materials.id"), nullable=True)
+    item_name = Column(String(250), nullable=False)
+    individual_features = Column(Text, nullable=True)
+    storage_category = Column(String(40), default="in_case", nullable=False)
+    storage_location_detail = Column(String(250), nullable=True)
+    status = Column(String(30), default="attached", nullable=False)
+
+    case = relationship("CriminalCase", back_populates="evidence")
+    material = relationship("InspectionMaterial", back_populates="evidence")
+
+=== FILE: sours\models\examination.py ===
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+
+"""
+=========================
+Created on 06.12.2026
+Last_edit: 11.12.2026
+@author: andrej (andmoni@yandex.ru)
+=========================
+"""
+
+from sqlalchemy import Column, String, Date, Text, ForeignKey
+from sqlalchemy.orm import relationship
+from sours.models.base import Base, BaseModelMixin
+
+class Examination(BaseModelMixin, Base):
+    """Судебная экспертиза (ст. 195–207 УПК РФ) или ведомственный запрос с плановым сроком ответа."""
+
+    __tablename__ = "examinations"
+
+    case_id = Column(String(36), ForeignKey("criminal_cases.id"), nullable=True)
+    material_id = Column(String(36), ForeignKey("inspection_materials.id"), nullable=True)
+    request_type = Column(String(30), default="examination", nullable=False)
+    exam_type = Column(String(200), nullable=False)
+    institution = Column(String(250), nullable=True)
+    appointment_date = Column(Date, nullable=True)
+    expected_date = Column(Date, nullable=True)
+    status = Column(String(30), default="appointed", nullable=False)
+    conclusion_number = Column(String(80), nullable=True)
+    conclusion_date = Column(Date, nullable=True)
+    conclusions_summary = Column(Text, nullable=True)
+
+    case = relationship("CriminalCase", back_populates="examinations")
+    material = relationship("InspectionMaterial", back_populates="examinations")
+
+=== FILE: sours\models\inspection.py ===
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+
+"""
+=========================
+Created on 06.12.2026
+Last_edit: 11.12.2026
+@author: andrej (andmoni@yandex.ru)
+=========================
+"""
+
+from sqlalchemy import Column, String, DateTime, Text, ForeignKey
+from sqlalchemy.orm import relationship
+from sours.models.base import Base, BaseModelMixin
+
+class Inspection(BaseModelMixin, Base):
+    """Протокол следственного осмотра (ст. 176–178 УПК РФ) по УД или материалу КУСП."""
+
+    __tablename__ = "inspections"
+
+    case_id = Column(String(36), ForeignKey("criminal_cases.id"), nullable=True)
+    material_id = Column(String(36), ForeignKey("inspection_materials.id"), nullable=True)
+    inspection_type = Column(String(150), nullable=False)
+    inspection_datetime = Column(DateTime, nullable=False)
+    location = Column(String(300), nullable=False)
+    attestors = Column(String(300), nullable=True)
+    specialist = Column(String(200), nullable=True)
+    summary = Column(Text, nullable=True)
+
+    case = relationship("CriminalCase", back_populates="inspections")
+    material = relationship("InspectionMaterial", back_populates="inspections")
+
+=== FILE: sours\models\inspection_material.py ===
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+
+"""
+=========================
+Created on 06.12.2026
+Last_edit: 11.12.2026
+@author: andrej (andmoni@yandex.ru)
+=========================
+"""
+
+from sqlalchemy import Column, String, Integer, Date, DateTime, Text, ForeignKey
+from sqlalchemy.orm import relationship
+from sours.models.base import Base, BaseModelMixin
+from sours.services.uk_jurisdiction_service import UkJurisdictionService
+
+class InspectionMaterial(BaseModelMixin, Base):
+    """Материал проверки сообщения о преступлении (КУСП, ст. 144–148 УПК РФ)."""
+
+    __tablename__ = "inspection_materials"
+
+    kusp_number = Column(String(80), nullable=False)
+    kusp_datetime = Column(DateTime, nullable=False)
+    check_grounds = Column(String(200), nullable=True)
+    applicant = Column(String(250), nullable=True)
+    crime_place = Column(String(250), nullable=True)
+    crime_datetime = Column(DateTime, nullable=True)
+    uk_code = Column(Integer, nullable=True)
+    uk_points = Column(String(60), nullable=True)
+    crime_severity = Column(String(30), nullable=True)
+    statute_of_limitations_date = Column(Date, nullable=True)
+    summary = Column(Text, nullable=True)
+
+    assignee_id = Column(String(36), ForeignKey("employees.id"), nullable=True)
+    status = Column(String(30), default="in_check", nullable=False)
+    check_deadline = Column(Date, nullable=True)
+    initiated_case_id = Column(String(36), ForeignKey("criminal_cases.id"), nullable=True)
+    crime_end_datetime = Column(DateTime, nullable=True)
+    service_unit = Column(String(200), nullable=True)
+    checker_employee_info = Column(String(300), nullable=True)
+
+    assignee = relationship("Employee")
+    participants = relationship("Participant", back_populates="material")
+    inspections = relationship("Inspection", back_populates="material")
+    examinations = relationship("Examination", back_populates="material")
+    evidence = relationship("Evidence", back_populates="material")
+    decisions = relationship("MaterialDecision", back_populates="material")
+
+    @property
+    def uk_qualification(self) -> str:
+        """Возвращает форматированную предварительную квалификацию по УК РФ."""
+        if not self.uk_code:
+            return "—"
+        return UkJurisdictionService.format_qualification(self.uk_code, self.uk_points)
+
+=== FILE: sours\models\material_decision.py ===
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+
+"""
+=========================
+Created on 06.12.2026
+Last_edit: 11.12.2026
+@author: andrej (andmoni@yandex.ru)
+=========================
+"""
+
+from sqlalchemy import Column, String, Date, Text, ForeignKey
+from sqlalchemy.orm import relationship
+from sours.models.base import Base, BaseModelMixin
+
+class MaterialDecision(BaseModelMixin, Base):
+    """Процессуальное решение по материалу проверки КУСП (продление 10/30 сут., отказ, отмена отказа, ВУД)."""
+
+    __tablename__ = "material_decisions"
+
+    material_id = Column(String(36), ForeignKey("inspection_materials.id"), nullable=False)
+    decision_type = Column(String(40), nullable=False)
+    decision_date = Column(Date, nullable=False)
+    grounds_article = Column(String(120), nullable=True)
+    authorized_by_id = Column(String(36), ForeignKey("employees.id"), nullable=True)
+    new_deadline_date = Column(Date, nullable=True)
+    notes = Column(Text, nullable=True)
+
+    material = relationship("InspectionMaterial", back_populates="decisions")
+    authorized_by = relationship("Employee")

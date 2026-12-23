@@ -1,0 +1,146 @@
+
+=== FILE: sours\models\participant.py ===
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+
+"""
+=========================
+Created on 06.12.2026
+Last_edit: 11.12.2026
+@author: andrej (andmoni@yandex.ru)
+=========================
+"""
+
+from sqlalchemy import Column, String, Date, Boolean, Text, ForeignKey
+from sqlalchemy.orm import relationship
+from sours.models.base import Base, BaseModelMixin
+
+class Participant(BaseModelMixin, Base):
+    """Участник уголовного процесса или досудебной проверки (КУСП) с анкетой и мерой пресечения."""
+
+    __tablename__ = "participants"
+
+    case_id = Column(String(36), ForeignKey("criminal_cases.id"), nullable=True)
+    material_id = Column(String(36), ForeignKey("inspection_materials.id"), nullable=True)
+    role_type = Column(String(30), nullable=False)
+    is_legal_entity = Column(Boolean, default=False, nullable=False)
+    full_name = Column(String(250), nullable=False)
+    gender = Column(String(5), default="M", nullable=False)
+    birth_date = Column(Date, nullable=True)
+    birth_place = Column(String(250), nullable=True)
+    citizenship = Column(String(120), nullable=True)
+    registration_address = Column(String(300), nullable=True)
+    actual_address = Column(String(300), nullable=True)
+    mobile_phones = Column(String(150), nullable=True)
+    identity_document = Column(String(250), nullable=True)
+    workplace = Column(String(250), nullable=True)
+    criminal_record = Column(Text, nullable=True)
+    preventive_measure = Column(String(150), nullable=True)
+    measure_deadline = Column(Date, nullable=True)
+
+    case = relationship("CriminalCase", back_populates="participants")
+    material = relationship("InspectionMaterial", back_populates="participants")
+
+    @property
+    def priority_address(self) -> str:
+        """Возвращает фактический адрес проживания или адрес регистрации при его отсутствии."""
+        return self.actual_address or self.registration_address or "—"
+
+=== FILE: sours\models\supervisor_instruction.py ===
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+
+"""
+=========================
+Created on 10.12.2026
+Last_edit: 11.12.2026
+@author: andrej (andmoni@yandex.ru)
+=========================
+"""
+
+from sqlalchemy import Column, String, Date, Boolean, Text, ForeignKey
+from sqlalchemy.orm import relationship
+from sours.models.base import Base, BaseModelMixin
+
+class SupervisorInstruction(BaseModelMixin, Base):
+    """Указание руководителя СО/ОД или прокурора по уголовному делу или материалу КУСП."""
+
+    __tablename__ = "supervisor_instructions"
+
+    case_id = Column(String(36), ForeignKey("criminal_cases.id"), nullable=True)
+    material_id = Column(String(36), ForeignKey("inspection_materials.id"), nullable=True)
+    author_id = Column(String(36), ForeignKey("employees.id"), nullable=True)
+    assignee_id = Column(String(36), ForeignKey("employees.id"), nullable=True)
+    instruction_text = Column(Text, nullable=False)
+    due_date = Column(Date, nullable=True)
+    is_completed = Column(Boolean, default=False, nullable=False)
+    work_plan_id = Column(String(36), ForeignKey("work_plans.id"), nullable=True)
+
+    case = relationship("CriminalCase", back_populates="instructions")
+    author = relationship("Employee", foreign_keys=[author_id])
+    assignee = relationship("Employee", foreign_keys=[assignee_id])
+
+=== FILE: sours\models\user.py ===
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+
+"""
+=========================
+Created on 06.12.2026
+Last_edit: 11.12.2026
+@author: andrej (andmoni@yandex.ru)
+=========================
+"""
+
+from sqlalchemy import Column, String, Boolean, ForeignKey
+from sqlalchemy.orm import relationship
+from sours.models.base import Base, BaseModelMixin
+
+class User(BaseModelMixin, Base):
+    """Учётная запись пользователя с ролевой моделью доступа (investigator, inquirer, chief, admin)."""
+
+    __tablename__ = "users"
+
+    login = Column(String(80), unique=True, nullable=False)
+    password_hash = Column(String(256), nullable=False)
+    role = Column(String(30), nullable=False, default="investigator")
+    is_active = Column(Boolean, default=False, nullable=False)
+    employee_id = Column(String(36), ForeignKey("employees.id"), nullable=True)
+
+    employee = relationship("Employee")
+
+=== FILE: sours\models\work_plan.py ===
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+
+"""
+=========================
+Created on 06.12.2026
+Last_edit: 12.12.2026
+@author: andrej (andmoni@yandex.ru)
+=========================
+"""
+
+from sqlalchemy import Column, String, Integer, DateTime, Boolean, ForeignKey
+from sqlalchemy.orm import relationship
+from sours.models.base import Base, BaseModelMixin
+
+class WorkPlan(BaseModelMixin, Base):
+    """Пункт плана расследования по УД, проверки по КУСП или служебной задачи планировщика (06:00–22:00)."""
+
+    __tablename__ = "work_plans"
+
+    case_id = Column(String(36), ForeignKey("criminal_cases.id"), nullable=True)
+    material_id = Column(String(36), ForeignKey("inspection_materials.id"), nullable=True)
+    action_title = Column(String(350), nullable=False)
+    scheduled_datetime = Column(DateTime, nullable=False)
+    duration_minutes = Column(Integer, default=60, nullable=False)
+    assignee_id = Column(String(36), ForeignKey("employees.id"), nullable=True)
+    participant_id = Column(String(36), ForeignKey("participants.id"), nullable=True)
+    room_number = Column(String(40), nullable=True)
+    is_completed = Column(Boolean, default=False, nullable=False)
+
+    case = relationship("CriminalCase", back_populates="work_plans")
+    material = relationship("InspectionMaterial")
+    assignee = relationship("Employee")
+    participant = relationship("Participant")

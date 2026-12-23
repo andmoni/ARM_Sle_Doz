@@ -1,0 +1,802 @@
+
+=== FILE: sours\core\__init__.py ===
+# -*- coding: utf-8 -*-
+
+=== FILE: sours\core\app_config.py ===
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+
+"""
+=========================
+Created on 06.12.2026
+Last_edit: 11.12.2026
+@author: andrej (andmoni@yandex.ru)
+=========================
+"""
+
+import sys
+from pathlib import Path
+
+class AppConfig:
+    """Глобальная конфигурация путей, версии и констант АРМ Следователя (Дознавателя)."""
+
+    APP_TITLE = "АРМ Следователя (Дознавателя)"
+    APP_VERSION = "1.0.2"
+    RELEASE_DATE = "14.12.2026"
+    DEVELOPER_EMAIL = "andmoni@yandex.ru"
+
+    BASE_DIR = (
+        Path(sys.executable).resolve().parent
+        if getattr(sys, "frozen", False)
+        else Path(__file__).resolve().parents[2]
+    )
+    DATA_DIR = BASE_DIR / "data"
+    TEMPLATES_DIR = BASE_DIR / "templates"
+    LEGAL_LIBRARY_DIR = BASE_DIR / "legal_library"
+    ASSETS_DIR = BASE_DIR / "assets"
+
+    LOCAL_DB_PATH = DATA_DIR / "arm_local.db"
+    LOCAL_DB_URL = f"sqlite:///{LOCAL_DB_PATH.as_posix()}"
+    DEFAULT_PG_URL = "postgresql+psycopg2://arm_user:arm_pass@127.0.0.1:5432/arm_db"
+
+    INACTIVITY_LOCK_MINUTES = 15
+
+=== FILE: sours\core\audit_logger.py ===
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+
+"""
+=========================
+Created on 06.12.2026
+Last_edit: 11.12.2026
+@author: andrej (andmoni@yandex.ru)
+=========================
+"""
+
+import json
+from datetime import datetime, date
+from typing import Any, Optional
+from sqlalchemy import inspect
+from sqlalchemy.orm import Session
+
+from sours.models.audit_log import AuditLog
+from sours.models.employee import Employee
+
+class AuditLogger:
+    """Сквозной журнал аудита информационной безопасности (создание, изменение и мягкое удаление записей)."""
+
+    @staticmethod
+    def _employee_snapshot(session: Session, employee_id: Optional[str]) -> str:
+        """Формирует текстовый слепок должности, звания и ФИО сотрудника."""
+        if not employee_id:
+            return "Система"
+        emp = session.query(Employee).filter(Employee.id == employee_id).first()
+        if not emp:
+            return f"ID:{employee_id}"
+        return f"{emp.position} {emp.rank or ''} {emp.full_name}".strip()
+
+    @staticmethod
+    def _serialize_val(val: Any) -> Any:
+        """Приводит даты и системные типы к JSON-совместимому формату."""
+        if isinstance(val, (datetime, date)):
+            return val.isoformat()
+        return val
+
+    @classmethod
+    def log_create(
+        cls,
+        session: Session,
+        obj: Any,
+        employee_id: Optional[str],
+        case_id: Optional[str] = None,
+    ) -> None:
+        """Фиксирует операцию создания новой сущности в базе данных."""
+        mapper = inspect(obj.__class__)
+        data = {
+            c.key: cls._serialize_val(getattr(obj, c.key, None))
+            for c in mapper.column_attrs
+            if c.key not in ("password_hash", "created_at", "updated_at")
+        }
+        entry = AuditLog(
+            entity_name=obj.__tablename__,
+            entity_id=str(getattr(obj, "id", "")),
+            case_id=case_id or getattr(obj, "case_id", None),
+            action_type="CREATE",
+            changed_by_id=employee_id,
+            changed_by_snapshot=cls._employee_snapshot(session, employee_id),
+            changes_diff=json.dumps(data, ensure_ascii=False),
+        )
+        session.add(entry)
+
+    @classmethod
+    def log_update(
+        cls,
+        session: Session,
+        obj: Any,
+        employee_id: Optional[str],
+        case_id: Optional[str] = None,
+    ) -> None:
+        """Фиксирует изменённые поля сущности (старое -> новое значение)."""
+        state = inspect(obj)
+        diff = {}
+        for attr in state.attrs:
+            if attr.key in ("password_hash", "updated_at"):
+                continue
+            hist = attr.history
+            if hist.has_changes():
+                old_v = hist.deleted[0] if hist.deleted else None
+                new_v = hist.added[0] if hist.added else getattr(obj, attr.key, None)
+                if old_v != new_v:
+                    diff[attr.key] = {
+                        "old": cls._serialize_val(old_v),
+                        "new": cls._serialize_val(new_v),
+                    }
+        if not diff:
+            return
+        entry = AuditLog(
+            entity_name=obj.__tablename__,
+            entity_id=str(getattr(obj, "id", "")),
+            case_id=case_id or getattr(obj, "case_id", None),
+            action_type="UPDATE",
+            changed_by_id=employee_id,
+            changed_by_snapshot=cls._employee_snapshot(session, employee_id),
+            changes_diff=json.dumps(diff, ensure_ascii=False),
+        )
+        session.add(entry)
+
+    @classmethod
+    def soft_delete(
+        cls,
+        session: Session,
+        obj: Any,
+        employee_id: Optional[str],
+        case_id: Optional[str] = None,
+    ) -> None:
+        """Помечает запись удалённой (is_deleted=True) и сохраняет событие в журнале аудита."""
+        obj.is_deleted = True
+        entry = AuditLog(
+            entity_name=obj.__tablename__,
+            entity_id=str(getattr(obj, "id", "")),
+            case_id=case_id or getattr(obj, "case_id", None),
+            action_type="DELETE",
+            changed_by_id=employee_id,
+            changed_by_snapshot=cls._employee_snapshot(session, employee_id),
+            changes_diff=json.dumps({"is_deleted": True}, ensure_ascii=False),
+        )
+        session.add(entry)
+
+    @classmethod
+    def log_action(
+        cls,
+        session: Session,
+        action: str,
+        employee_id: Optional[str],
+        entity_type: str,
+        entity_id: str,
+        details: str,
+        case_id: Optional[str] = None,
+    ) -> None:
+        """Регистрирует произвольное прикладное событие (синхронизация, генерация пакета и др.)."""
+        entry = AuditLog(
+            entity_name=entity_type,
+            entity_id=str(entity_id),
+            case_id=case_id,
+            action_type=action,
+            changed_by_id=employee_id,
+            changed_by_snapshot=cls._employee_snapshot(session, employee_id),
+            changes_diff=details,
+        )
+        session.add(entry)
+
+=== FILE: sours\core\crypto_helper.py ===
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+
+"""
+=========================
+Created on 12.12.2026
+Last_edit: 12.12.2026
+@author: andrej (andmoni@yandex.ru)
+=========================
+"""
+
+import base64
+import os
+from cryptography.fernet import Fernet
+from cryptography.hazmat.primitives import hashes
+from cryptography.hazmat.primitives.kdf.pbkdf2 import PBKDF2HMAC
+
+class CryptoHelper:
+    """Единый криптографический модуль AES-256 (Fernet + PBKDF2-SHA256) для архивов и пакетов обмена."""
+
+    ITERATIONS = 200_000
+
+    @classmethod
+    def _derive_cipher(cls, password: str, salt: bytes) -> Fernet:
+        """Вырабатывает ключ AES-256 из пароля и 16-байтной соли."""
+        kdf = PBKDF2HMAC(
+            algorithm=hashes.SHA256(),
+            length=32,
+            salt=salt,
+            iterations=cls.ITERATIONS,
+        )
+        return Fernet(base64.urlsafe_b64encode(kdf.derive(password.encode("utf-8"))))
+
+    @classmethod
+    def encrypt_bytes(cls, raw_data: bytes, password: str, magic_header: bytes) -> bytes:
+        """Шифрует байтовый массив с добавлением сигнатуры формата и случайной 16-байтной соли."""
+        salt = os.urandom(16)
+        cipher = cls._derive_cipher(password, salt)
+        return magic_header + salt + cipher.encrypt(raw_data)
+
+    @classmethod
+    def decrypt_bytes(cls, blob: bytes, password: str, magic_header: bytes, error_msg: str) -> bytes:
+        """Проверяет заголовок и расшифровывает защищённый контейнер."""
+        min_len = len(magic_header) + 17
+        if not blob.startswith(magic_header) or not (len(blob) >= min_len):
+            raise ValueError("Некорректный формат или заголовок защищённого файла.")
+        salt_start = len(magic_header)
+        salt = blob[salt_start : salt_start + 16]
+        cipher = cls._derive_cipher(password, salt)
+        try:
+            return cipher.decrypt(blob[salt_start + 16 :])
+        except Exception as exc:
+            raise ValueError(error_msg) from exc
+
+=== FILE: sours\core\database_manager.py ===
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+
+"""
+=========================
+Created on 06.12.2026
+Last_edit: 11.12.2026
+@author: andrej (andmoni@yandex.ru)
+=========================
+"""
+
+from typing import Optional, Tuple, List, Type
+from sqlalchemy import create_engine, text, inspect
+from sqlalchemy.orm import sessionmaker, Session
+
+from sours.core.app_config import AppConfig
+from sours.core.settings_service import SettingsService
+from sours.models.base import Base
+from sours.models.department import Department
+from sours.models.employee import Employee
+from sours.models.user import User
+from sours.models.criminal_case import CriminalCase
+from sours.models.crime_episode import CrimeEpisode
+from sours.models.case_decision import CaseDecision
+from sours.models.case_group import CaseGroup
+from sours.models.participant import Participant
+from sours.models.inspection import Inspection
+from sours.models.examination import Examination
+from sours.models.evidence import Evidence
+from sours.models.case_inventory import CaseInventory
+from sours.models.work_plan import WorkPlan
+from sours.models.supervisor_instruction import SupervisorInstruction
+from sours.models.inspection_material import InspectionMaterial
+from sours.models.material_decision import MaterialDecision
+from sours.models.audit_log import AuditLog
+
+SYNC_MODELS: List[Type] = [
+    Department,
+    Employee,
+    User,
+    CriminalCase,
+    CrimeEpisode,
+    CaseDecision,
+    CaseGroup,
+    Participant,
+    Inspection,
+    Examination,
+    Evidence,
+    CaseInventory,
+    WorkPlan,
+    SupervisorInstruction,
+    InspectionMaterial,
+    MaterialDecision,
+    AuditLog,
+]
+
+AUTO_MIGRATIONS = [
+    ("employees", "prosecutor_department_id", "VARCHAR(36)"),
+    ("employees", "prosecutor_fio", "VARCHAR(150)"),
+    ("employees", "court_department_id", "VARCHAR(36)"),
+    ("employees", "court_head_fio", "VARCHAR(150)"),
+    ("criminal_cases", "damage_amount", "FLOAT DEFAULT 0.0"),
+    ("criminal_cases", "suspended_operations_amount", "FLOAT DEFAULT 0.0"),
+    ("criminal_cases", "seized_property_amount", "FLOAT DEFAULT 0.0"),
+    ("criminal_cases", "compensated_damage_amount", "FLOAT DEFAULT 0.0"),
+    ("examinations", "expected_date", "DATE"),
+    ("examinations", "request_type", "VARCHAR(30) DEFAULT 'examination'"),
+    ("work_plans", "duration_minutes", "INTEGER DEFAULT 60"),
+    ("work_plans", "participant_id", "VARCHAR(36)"),
+    ("work_plans", "room_number", "VARCHAR(40)"),
+    ("departments", "is_root_system", "BOOLEAN DEFAULT 0"),
+    ("departments", "website", "VARCHAR(200)"),
+    ("departments", "email", "VARCHAR(150)"),
+    ("departments", "phone", "VARCHAR(150)"),
+    ("departments", "extra_info", "TEXT"),
+    ("departments", "chief_employee_id", "VARCHAR(36)"),
+    ("departments", "prosecutor_dept_id", "VARCHAR(36)"),
+    ("departments", "court_dept_id", "VARCHAR(36)"),
+    ("departments", "has_corner_stamp", "BOOLEAN DEFAULT 0"),
+    ("departments", "heraldic_image_path", "VARCHAR(350)"),
+    ("departments", "stamp_show_short_name", "BOOLEAN DEFAULT 1"),
+    ("departments", "stamp_show_subdivision", "BOOLEAN DEFAULT 0"),
+    ("departments", "stamp_show_website", "BOOLEAN DEFAULT 1"),
+    ("departments", "stamp_show_email", "BOOLEAN DEFAULT 1"),
+    ("departments", "stamp_show_phone", "BOOLEAN DEFAULT 1"),
+    ("inspection_materials", "crime_end_datetime", "DATETIME"),
+    ("inspection_materials", "service_unit", "VARCHAR(200)"),
+    ("inspection_materials", "checker_employee_info", "VARCHAR(300)"),
+    ("criminal_cases", "initiated_in_division", "VARCHAR(400)"),
+    ("criminal_cases", "suspected_person_text", "VARCHAR(300)"),
+    ("criminal_cases", "source_material_id", "VARCHAR(36)"),
+
+]
+
+class DatabaseManager:
+    """Менеджер подключений SQLite (Offline-First) и PostgreSQL с автомиграцией и синхронизацией."""
+
+    _instance: Optional["DatabaseManager"] = None
+
+    def __init__(self, pg_url: Optional[str] = None):
+        self.pg_url = pg_url or SettingsService.get_postgres_url()
+        self.local_engine = create_engine(AppConfig.LOCAL_DB_URL, future=True)
+        self.LocalSession = sessionmaker(bind=self.local_engine, expire_on_commit=False)
+        self.pg_engine = None
+        self.PgSession = None
+        self._init_pg_engine(self.pg_url)
+
+    @classmethod
+    def instance(cls) -> "DatabaseManager":
+        """Возвращает синглтон-экземпляр менеджера баз данных."""
+        if cls._instance is None:
+            cls._instance = cls()
+        return cls._instance
+
+    def _init_pg_engine(self, url: str) -> None:
+        """Инициализирует пул подключений к серверу PostgreSQL."""
+        try:
+            self.pg_url = url
+            self.pg_engine = create_engine(url, pool_pre_ping=True, connect_args={"connect_timeout": 3}, future=True)
+            self.PgSession = sessionmaker(bind=self.pg_engine, expire_on_commit=False)
+        except Exception:
+            self.pg_engine = None
+            self.PgSession = None
+    def reconfigure_server(self, pg_url: str) -> None:
+        """Перенастраивает подключение к серверу PostgreSQL после изменения настроек."""
+        self._init_pg_engine(pg_url)
+
+    def _run_auto_migrations(self, engine) -> None:
+        """Выполняет безопасное добавление недостающих столбцов в существующую базу данных."""
+        insp = inspect(engine)
+        existing_tables = set(insp.get_table_names())
+        with engine.begin() as conn:
+            for table_name, col_name, col_ddl in AUTO_MIGRATIONS:
+                if table_name not in existing_tables:
+                    continue
+                cols = {c["name"] for c in insp.get_columns(table_name)}
+                if col_name not in cols:
+                    conn.execute(text(f"ALTER TABLE {table_name} ADD COLUMN {col_name} {col_ddl}"))
+
+    def init_local_db(self) -> None:
+        """Создаёт таблицы локальной БД SQLite и применяет автоматические миграции."""
+        AppConfig.DATA_DIR.mkdir(parents=True, exist_ok=True)
+        Base.metadata.create_all(self.local_engine)
+        self._run_auto_migrations(self.local_engine)
+
+    def init_db(self) -> None:
+        """Создаёт таблицы в подключённой целевой БД PostgreSQL."""
+        if self.pg_engine is not None:
+            Base.metadata.create_all(self.pg_engine)
+            self._run_auto_migrations(self.pg_engine)
+
+    def get_session(self) -> Session:
+        """Возвращает сессию для работы с локальной базой данных SQLite."""
+        return self.LocalSession()
+
+    def check_connection(self) -> bool:
+        """Проверяет сетевую доступность сервера PostgreSQL."""
+        if self.pg_engine is None:
+            return False
+        try:
+            with self.pg_engine.connect() as conn:
+                conn.execute(text("SELECT 1"))
+            return True
+        except Exception:
+            return False
+
+    def sync_databases(self) -> Tuple[bool, str]:
+        """Выполняет двустороннюю синхронизацию локальной БД SQLite и сервера PostgreSQL."""
+        if not self.check_connection() or self.PgSession is None:
+            return False, "Сервер PostgreSQL недоступен. Работа продолжена в автономном режиме (SQLite)."
+
+        try:
+            Base.metadata.create_all(self.pg_engine)
+            self._run_auto_migrations(self.pg_engine)
+            local_s = self.LocalSession()
+            remote_s = self.PgSession()
+
+            synced_records = 0
+            for model in SYNC_MODELS:
+                local_rows = {r.id: r for r in local_s.query(model).all()}
+                remote_rows = {r.id: r for r in remote_s.query(model).all()}
+                mapper = inspect(model)
+                cols = [c.key for c in mapper.column_attrs]
+
+                for rec_id, l_obj in local_rows.items():
+                    r_obj = remote_rows.get(rec_id)
+                    if r_obj is None:
+                        data = {c: getattr(l_obj, c) for c in cols}
+                        remote_s.add(model(**data))
+                        synced_records += 1
+                    elif l_obj.updated_at and r_obj.updated_at and l_obj.updated_at > r_obj.updated_at:
+                        for c in cols:
+                            if c != "id":
+                                setattr(r_obj, c, getattr(l_obj, c))
+                        synced_records += 1
+
+                for rec_id, r_obj in remote_rows.items():
+                    l_obj = local_rows.get(rec_id)
+                    if l_obj is None:
+                        data = {c: getattr(r_obj, c) for c in cols}
+                        local_s.add(model(**data))
+                        synced_records += 1
+                    elif r_obj.updated_at and l_obj.updated_at and r_obj.updated_at > l_obj.updated_at:
+                        for c in cols:
+                            if c != "id":
+                                setattr(l_obj, c, getattr(r_obj, c))
+                        synced_records += 1
+
+            remote_s.commit()
+            local_s.commit()
+            remote_s.close()
+            local_s.close()
+            return True, f"Синхронизация с сервером PostgreSQL выполнена (обновлено записей: {synced_records})."
+        except Exception as exc:
+            return False, f"Ошибка синхронизации с PostgreSQL: {exc}"
+
+=== FILE: sours\core\error_tracker.py ===
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+
+"""
+=========================
+Created on 06.12.2026
+Last_edit: 13.12.2026
+@author: andrej (andmoni@yandex.ru)
+=========================
+"""
+
+import platform
+import sys
+import traceback
+from datetime import datetime
+from urllib.parse import quote
+from PyQt5.QtGui import QDesktopServices
+from PyQt5.QtCore import QUrl
+from PyQt5.QtWidgets import QMessageBox
+
+from sours.core.app_config import AppConfig
+
+class ErrorTracker:
+    """Глобальный перехватчик необработанных исключений с записью в data/errors.log и отправкой отчёта."""
+
+    LOG_FILE = AppConfig.DATA_DIR / "errors.log"
+
+    @classmethod
+    def install(cls) -> None:
+        """Устанавливает системный перехватчик необработанных исключений sys.excepthook."""
+        AppConfig.DATA_DIR.mkdir(parents=True, exist_ok=True)
+        sys.excepthook = cls._handle_exception
+
+    @classmethod
+    def _handle_exception(cls, exc_type, exc_value, exc_tb) -> None:
+        """Записывает трассировку ошибки в errors.log и предлагает пользователю отправить отчёт."""
+        if issubclass(exc_type, (KeyboardInterrupt, RecursionError)):
+            sys.__excepthook__(exc_type, exc_value, exc_tb)
+            return
+
+        tb_text = "".join(traceback.format_exception(exc_type, exc_value, exc_tb))
+        stamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        env_info = (
+            f"=== ОШИБКА [{stamp}] ===\n"
+            f"Версия ПО: {AppConfig.APP_TITLE} v{AppConfig.APP_VERSION}\n"
+            f"ОС: {platform.system()} {platform.release()} ({platform.machine()})\n"
+            f"Python: {platform.python_version()}\n"
+            f"{tb_text}\n"
+        )
+        try:
+            with open(cls.LOG_FILE, "a", encoding="utf-8") as fh:
+                fh.write(env_info)
+        except Exception:
+            pass
+
+        try:
+            ans = QMessageBox.critical(
+                None,
+                "Системная ошибка приложения",
+                f"Произошла непредвиденная ошибка:\n{exc_value}\n\n"
+                f"Подробный отчёт записан в файл:\n{cls.LOG_FILE}\n\n"
+                "Сформировать письмо разработчику с текстом ошибки?",
+                QMessageBox.Yes | QMessageBox.No,
+            )
+            if ans == QMessageBox.Yes:
+                cls.send_report_to_developer(env_info)
+        except Exception:
+            sys.__excepthook__(exc_type, exc_value, exc_tb)
+
+    @classmethod
+    def send_report_to_developer(cls, log_snippet: str, user_comment: str = "") -> bool:
+        """Открывает почтовый клиент по умолчанию с заполненным письмом на адрес разработчика."""
+        subject = quote(f"[{AppConfig.APP_TITLE} v{AppConfig.APP_VERSION}] Сообщение об ошибке / обращение")
+        body_raw = f"{user_comment}\n\n--- Диагностическая информация ---\n{log_snippet[:1800]}"
+        body = quote(body_raw)
+        mailto_url = QUrl(f"mailto:{AppConfig.DEVELOPER_EMAIL}?subject={subject}&body={body}")
+        return QDesktopServices.openUrl(mailto_url)
+
+=== FILE: sours\core\labels_ru.py ===
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+
+"""
+=========================
+Created on 06.12.2026
+Last_edit: 20.12.2026
+@author: andrej (andmoni@yandex.ru)
+=========================
+"""
+
+class LabelsRu:
+    """Единый справочник перевода кодов сущностей, званий, ролей, статусов и решений на русский язык."""
+
+    # Перечни специальных и воинских званий по ведомственной принадлежности
+    JUSTICE_RANKS: list[str] = [
+        "младший лейтенант юстиции",
+        "лейтенант юстиции",
+        "старший лейтенант юстиции",
+        "капитан юстиции",
+        "майор юстиции",
+        "подполковник юстиции",
+        "полковник юстиции",
+        "генерал-майор юстиции",
+        "генерал-лейтенант юстиции",
+        "генерал-полковник юстиции",
+    ]
+
+    POLICE_RANKS: list[str] = [
+        "младший лейтенант полиции",
+        "лейтенант полиции",
+        "старший лейтенант полиции",
+        "капитан полиции",
+        "майор полиции",
+        "подполковник полиции",
+        "полковник полиции",
+    ]
+
+    INTERNAL_RANKS: list[str] = [
+        "младший лейтенант внутренней службы",
+        "лейтенант внутренней службы",
+        "старший лейтенант внутренней службы",
+        "капитан внутренней службы",
+        "майор внутренней службы",
+        "подполковник внутренней службы",
+        "полковник внутренней службы",
+    ]
+
+    MILITARY_RANKS: list[str] = [
+        "младший лейтенант",
+        "лейтенант",
+        "старший лейтенант",
+        "капитан",
+        "майор",
+        "подполковник",
+        "полковник",
+        "генерал-майор",
+        "генерал-лейтенант",
+        "генерал-полковник",
+    ]
+
+    # Наименования ведомственной принадлежности органов и подразделений
+    AGENCY_TYPE_LABELS: dict[str, str] = {
+        "sk_rf": "Следственный комитет РФ",
+        "ovd_investigation": "МВД России (органы предварительного следствия)",
+        "ovd_inquiry": "МВД России (органы дознания)",
+        "fsb_investigation": "ФСБ России (следственные подразделения)",
+        "fssp_inquiry": "ФССП России (органы дознания)",
+        "mchs_inquiry": "МЧС России (органы дознания ГПН)",
+        "prosecutor": "Органы прокуратуры РФ",
+        "court": "Суды общей юрисдикции РФ",
+        "other": "Иные государственные органы и организации",
+    }
+
+    # Роли пользователей в системе
+    USER_ROLE_LABELS: dict[str, str] = {
+        "investigator": "Следователь",
+        "inquirer": "Дознаватель",
+        "chief": "Руководитель СО / ОД",
+        "admin": "Администратор системы",
+    }
+
+    # Формы предварительного расследования
+    INVESTIGATION_FORM_LABELS: dict[str, str] = {
+        "preliminary_investigation": "Предварительное следствие",
+        "inquiry": "Дознание",
+        "short_inquiry": "Дознание в сокращённой форме",
+    }
+
+    # Статусы уголовного дела (согласованы с графами Отчётной доски руководителя)
+    CASE_STATUS_LABELS: dict[str, str] = {
+        "in_progress": "В производстве",
+        "joined": "Присоединено к делу",
+        "suspended_p1": "Приостановлено (п. 1 ч. 1 ст. 208 УПК РФ)",
+        "suspended_p2": "Приостановлено (п. 2 ч. 1 ст. 208 УПК РФ)",
+        "suspended_p3": "Приостановлено (п. 3 ч. 1 ст. 208 УПК РФ)",
+        "suspended_p3_1": "Приостановлено (п. 3.1 ч. 1 ст. 208 УПК РФ)",
+        "suspended_p4": "Приостановлено (п. 4 ч. 1 ст. 208 УПК РФ)",
+        "suspended": "Приостановлено (ст. 208 УПК РФ)",
+        "sent_prosecutor": "Направлено прокурору с обвинительным заключением (актом)",
+        "sent_court": "Направлено в суд с обвинительным заключением (актом)",
+        "court_pmmh": "Направлено в суд с мерами медицинского характера",
+        "court_fine": "Направлено в суд для прекращения и назначения судебного штрафа",
+        "terminated_nonrehab": "Прекращено (нереабилитирующие основания)",
+        "terminated_rehab": "Прекращено (реабилитирующие основания)",
+        "terminated_minor_pmvv": "Прекращено в отношении несовершеннолетнего (ПМВВ)",
+        "terminated": "Прекращено",
+        "transferred": "Передано в другой орган",
+        "transferred_jurisdiction": "Передано в другой орган",
+        "deregistered": "Снято с учёта",
+        "destroyed": "Уничтожено",
+        "other": "Иной статус",
+    }
+
+    # Процессуальные решения по уголовному делу
+    DECISION_TYPE_LABELS: dict[str, str] = {
+        "initiated": "Возбуждение уголовного дела",
+        "extended": "Продление срока расследования",
+        "returned_ds": "Возвращено для доп. расследования (ст. 221, 226, 237 УПК РФ)",
+        "resumed": "Возобновление производства (ст. 211, 214 УПК РФ)",
+        "received_other": "Принято к производству из другого органа (ст. 152 УПК РФ)",
+        "sent_prosecutor": "Направлено прокурору с обвинительным заключением (актом)",
+        "sent_to_court": "Направлено в суд с обвинительным заключением (актом)",
+        "court_fine": "Направлено в суд для прекращения и назначения судебного штрафа",
+        "court_pmmh": "Направлено в суд с мерами медицинского характера",
+        "terminated_rehab": "Прекращено (реабилитирующие основания)",
+        "terminated_nonrehab": "Прекращено (нереабилитирующие основания)",
+        "terminated_minor_pmvv": "Прекращено в отношении несовершеннолетнего (ПМВВ)",
+        "terminated": "Прекращено производство по уголовному делу",
+        "suspended_p1": "Приостановлено (п. 1 ч. 1 ст. 208 УПК РФ)",
+        "suspended_p2": "Приостановлено (п. 2 ч. 1 ст. 208 УПК РФ)",
+        "suspended_p3": "Приостановлено (п. 3 ч. 1 ст. 208 УПК РФ)",
+        "suspended_p3_1": "Приостановлено (п. 3.1 ч. 1 ст. 208 УПК РФ)",
+        "suspended_p4": "Приостановлено (п. 4 ч. 1 ст. 208 УПК РФ)",
+        "suspended": "Приостановлено (ст. 208 УПК РФ)",
+        "transferred_jurisdiction": "Передано в другой орган (ст. 152, ч. 3 ст. 157 УПК РФ)",
+        "joined": "Присоединено к делу (ст. 153 УПК РФ)",
+        "deregistered": "Снято с учёта",
+        "destroyed": "Уничтожено",
+        "other": "Иное процессуальное решение",
+    }
+
+    # Процессуальный статус участников дела и материала проверки
+    PARTICIPANT_ROLE_LABELS: dict[str, str] = {
+        "applicant": "Заявитель",
+        "victim": "Потерпевший",
+        "victim_rep": "Представитель потерпевшего",
+        "witness": "Свидетель",
+        "suspect": "Подозреваемый",
+        "accused": "Обвиняемый",
+        "defender": "Защитник (адвокат)",
+        "legal_rep": "Законный представитель",
+        "civil_plaintiff": "Гражданский истец",
+        "civil_defendant": "Гражданский ответчик",
+        "specialist": "Специалист",
+        "expert": "Эксперт",
+        "translator": "Переводчик",
+        "attestor": "Понятой",
+        "other": "Иной участник",
+    }
+
+    # Категории тяжести преступлений (ст. 15 УК РФ)
+    CRIME_SEVERITY_LABELS: dict[str, str] = {
+        "small": "небольшой тяжести",
+        "medium": "средней тяжести",
+        "grave": "тяжкое",
+        "especially_grave": "особо тяжкое",
+    }
+
+    # Статусы судебных экспертиз и ведомственных запросов
+    EXAM_STATUS_LABELS: dict[str, str] = {
+        "appointed": "Назначена / Направлен запрос",
+        "in_progress": "В производстве",
+        "completed": "Заключение / Ответ получен",
+    }
+
+    # Статусы вещественных доказательств
+    EVIDENCE_STATUS_LABELS: dict[str, str] = {
+        "stored": "На хранении",
+        "returned": "Возвращено владельцу",
+        "transferred_court": "Передано в суд при УД",
+        "destroyed": "Уничтожено",
+        "realized": "Передано на реализацию",
+    }
+
+    # Статусы материалов доследственной проверки (КУСП)
+    MATERIAL_STATUS_LABELS: dict[str, str] = {
+        "in_check": "На проверке (ст. 144 УПК РФ)",
+        "extended_10": "Продлён до 10 суток",
+        "extended_30": "Продлён до 30 суток",
+        "initiated": "Возбуждено уголовное дело",
+        "refused": "Отказано в возбуждении УД",
+        "transferred": "Передано по подследственности",
+    }
+
+    @classmethod
+    def get_ranks_for_agency(cls, role: str | None, agency_hint: str | None) -> list[str]:
+        """Возвращает релевантный перечень званий по роли и ведомству сотрудника."""
+        hint = (agency_hint or "").lower()
+        if not hint:
+            return cls.JUSTICE_RANKS + cls.POLICE_RANKS + cls.INTERNAL_RANKS + cls.MILITARY_RANKS
+        if "фсб" in hint:
+            return cls.MILITARY_RANKS
+        if any(k in hint for k in ("фссп", "мчс")):
+            return cls.INTERNAL_RANKS
+        if role == "inquirer" and "мвд" in hint:
+            return cls.POLICE_RANKS
+        if role == "inquirer" and "ск" not in hint:
+            return cls.POLICE_RANKS + cls.INTERNAL_RANKS
+        return cls.JUSTICE_RANKS
+
+    @classmethod
+    def agency_type(cls, code: str | None) -> str:
+        """Возвращает русское наименование ведомственной принадлежности подразделения."""
+        return cls.AGENCY_TYPE_LABELS.get(code or "", code or "—")
+
+    @classmethod
+    def user_role(cls, code: str | None) -> str:
+        """Возвращает русское наименование роли пользователя в системе."""
+        return cls.USER_ROLE_LABELS.get(code or "", code or "—")
+
+    @classmethod
+    def investigation_form(cls, code: str | None) -> str:
+        """Возвращает русское наименование формы предварительного расследования."""
+        return cls.INVESTIGATION_FORM_LABELS.get(code or "", code or "—")
+
+    @classmethod
+    def case_status(cls, code: str | None) -> str:
+        """Возвращает русское наименование текущего статуса уголовного дела."""
+        return cls.CASE_STATUS_LABELS.get(code or "", code or "—")
+
+    @classmethod
+    def decision_type(cls, code: str | None) -> str:
+        """Возвращает русское наименование процессуального решения."""
+        return cls.DECISION_TYPE_LABELS.get(code or "", code or "—")
+
+    @classmethod
+    def participant_role(cls, code: str | None) -> str:
+        """Возвращает русское наименование процессуального статуса участника."""
+        return cls.PARTICIPANT_ROLE_LABELS.get(code or "", code or "—")
+
+    @classmethod
+    def crime_severity(cls, code: str | None) -> str:
+        """Возвращает русское наименование категории тяжести преступления по ст. 15 УК РФ."""
+        return cls.CRIME_SEVERITY_LABELS.get(code or "", code or "—")
+
+    @classmethod
+    def exam_status(cls, code: str | None) -> str:
+        """Возвращает русское наименование статуса экспертизы или ведомственного запроса."""
+        return cls.EXAM_STATUS_LABELS.get(code or "", code or "—")
+
+    @classmethod
+    def evidence_status(cls, code: str | None) -> str:
+        """Возвращает русское наименование статуса вещественного доказательства."""
+        return cls.EVIDENCE_STATUS_LABELS.get(code or "", code or "—")
+
+    @classmethod
+    def material_status(cls, code: str | None) -> str:
+        """Возвращает русское наименование статуса материала доследственной проверки КУСП."""
+        return cls.MATERIAL_STATUS_LABELS.get(code or "", code or "—")

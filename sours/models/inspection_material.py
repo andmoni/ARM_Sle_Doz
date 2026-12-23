@@ -35,6 +35,9 @@ class InspectionMaterial(BaseModelMixin, Base):
     status = Column(String(30), default="in_check", nullable=False)
     check_deadline = Column(Date, nullable=True)
     initiated_case_id = Column(String(36), ForeignKey("criminal_cases.id"), nullable=True)
+    crime_end_datetime = Column(DateTime, nullable=True)
+    service_unit = Column(String(200), nullable=True)
+    checker_employee_info = Column(String(300), nullable=True)
 
     assignee = relationship("Employee")
     participants = relationship("Participant", back_populates="material")

@@ -94,25 +94,20 @@ class AuthService:
         return user, "OK"
 
     @classmethod
-    def register_employee_user(cls, session, data: dict) -> tuple[bool, str]:
-        """Создаёт карточку сотрудника и учётную запись пользователя (ожидает активации руководителем)."""
-        from sours.models.employee import Employee
-        from sours.models.user import User
+    def register_employee_user(cls, session: Session, data: dict) -> Tuple[bool, str]:
+        """Регистрирует сотрудника (с учётной записью или без неё)."""
+        raw_login = (data.get("login") or "").strip()
+        raw_pwd = data.get("password") or ""
+        no_acc = bool(data.get("allow_no_account", False))
 
-        login = (data.get("login") or "").strip()
-        password = data.get("password") or ""
-        if not login or not password:
-            return False, "Логин и пароль не могут быть пустыми."
+        if not no_acc and (not raw_login or not raw_pwd):
+            return False, "Заполните логин и пароль."
+        if raw_login and not raw_pwd:
+            return False, "Укажите пароль для создаваемой учётной записи."
+        if raw_login and session.query(User).filter(User.login == raw_login, User.is_deleted.is_(False)).first():
+            return False, f"Логин «{raw_login}» уже используется."
 
-        exists = (
-            session.query(User)
-            .filter(User.login == login, User.is_deleted.is_(False))
-            .first()
-        )
-        if exists:
-            return False, f"Логин «{login}» уже занят другим пользователем."
-
-        emp = Employee(
+        emp_record = Employee(
             last_name=(data.get("last_name") or "").strip() or "Без фамилии",
             first_name=(data.get("first_name") or "").strip(),
             middle_name=(data.get("middle_name") or "").strip(),
@@ -120,20 +115,22 @@ class AuthService:
             rank=(data.get("rank") or "").strip() or None,
             department_id=data.get("department_id"),
         )
-        session.add(emp)
+        session.add(emp_record)
         session.flush()
 
-        user = User(
-            login=login,
-            password_hash=cls.hash_password(password),
-            role=data.get("role") or "investigator",
-            employee_id=emp.id,
-            is_active=False,
-        )
-        session.add(user)
+        if raw_login:
+            is_enabled = bool(data.get("auto_activate", False))
+            acc_record = User(
+                login=raw_login,
+                password_hash=cls.hash_password(raw_pwd),
+                role=data.get("role") or "investigator",
+                employee_id=emp_record.id,
+                is_active=is_enabled,
+            )
+            session.add(acc_record)
+            session.commit()
+            suffix = "Учётная запись активирована." if is_enabled else "Ожидает активации руководителем."
+            return True, f"Сотрудник {emp_record.full_name} добавлен. {suffix}"
+
         session.commit()
-        return (
-            True,
-            f"Сотрудник {emp.full_name} зарегистрирован. "
-            "Учётная запись ожидает активации руководителем СО / ОД или администратором.",
-        )
+        return True, f"Карточка сотрудника {emp_record.full_name} создана без учётной записи."

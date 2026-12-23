@@ -1,0 +1,999 @@
+
+=== FILE: sours\services\__init__.py ===
+# -*- coding: utf-8 -*-
+
+=== FILE: sours\services\auth_service.py ===
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+
+"""
+=========================
+Created on 06.12.2026
+Last_edit: 11.12.2026
+@author: andrej (andmoni@yandex.ru)
+=========================
+"""
+
+import hashlib
+import hmac
+import os
+from typing import Optional, Tuple
+from sqlalchemy.orm import Session
+
+from sours.models.user import User
+from sours.models.employee import Employee
+
+class AuthService:
+    """Сервис аутентификации, хэширования паролей (PBKDF2-SHA256) и регистрации пользователей."""
+
+    ITERATIONS = 150_000
+
+    @classmethod
+    def hash_password(cls, password: str) -> str:
+        """Формирует стойкий хэш пароля с индивидуальной 16-байтной солью."""
+        salt = os.urandom(16)
+        dk = hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt, cls.ITERATIONS)
+        return f"pbkdf2_sha256${cls.ITERATIONS}${salt.hex()}${dk.hex()}"
+
+    @classmethod
+    def verify_password(cls, password: str, stored_hash: str) -> bool:
+        """Проверяет соответствие введённого пароля сохранённому хэшу."""
+        if not stored_hash or stored_hash == "EXTERNAL_LOCKED":
+            return False
+        try:
+            _, iters_s, salt_hex, dk_hex = stored_hash.split("$", 3)
+            dk = hashlib.pbkdf2_hmac(
+                "sha256",
+                password.encode("utf-8"),
+                bytes.fromhex(salt_hex),
+                int(iters_s),
+            )
+            return hmac.compare_digest(dk.hex(), dk_hex)
+        except Exception:
+            return False
+
+    @classmethod
+    def ensure_default_admin(cls, session: Session) -> None:
+        """Создаёт встроенную учётную запись администратора (admin / admin) при первом запуске."""
+        existing = session.query(User).filter(User.login == "admin").first()
+        if existing:
+            return
+        emp = Employee(
+            last_name="Администратор",
+            first_name="Системы",
+            rank="",
+            position="Администратор безопасности",
+            is_head=True,
+            can_approve=True,
+        )
+        session.add(emp)
+        session.flush()
+
+        admin_user = User(
+            login="admin",
+            password_hash=cls.hash_password("admin"),
+            role="admin",
+            is_active=True,
+            employee_id=emp.id,
+        )
+        session.add(admin_user)
+        session.commit()
+
+    @classmethod
+    def authenticate(cls, session: Session, login: str, password: str) -> Tuple[Optional[User], str]:
+        """Выполняет проверку логина, пароля и активности учётной записи."""
+        clean_login = (login or "").strip()
+        if not clean_login or not password:
+            return None, "Введите логин и пароль."
+
+        user = session.query(User).filter(
+            User.login == clean_login,
+            User.is_deleted.is_(False),
+        ).first()
+        if not user:
+            return None, "Пользователь с указанным логином не найден."
+        if not cls.verify_password(password, user.password_hash):
+            return None, "Неверный пароль."
+        if not user.is_active:
+            return None, "Учётная запись ожидает подтверждения и активации администратором."
+        return user, "OK"
+
+    @classmethod
+    def register_employee_user(cls, session: Session, data: dict) -> Tuple[bool, str]:
+        """Регистрирует сотрудника (с учётной записью или без неё)."""
+        raw_login = (data.get("login") or "").strip()
+        raw_pwd = data.get("password") or ""
+        no_acc = bool(data.get("allow_no_account", False))
+
+        if not no_acc and (not raw_login or not raw_pwd):
+            return False, "Заполните логин и пароль."
+        if raw_login and not raw_pwd:
+            return False, "Укажите пароль для создаваемой учётной записи."
+        if raw_login and session.query(User).filter(User.login == raw_login, User.is_deleted.is_(False)).first():
+            return False, f"Логин «{raw_login}» уже используется."
+
+        emp_record = Employee(
+            last_name=(data.get("last_name") or "").strip() or "Без фамилии",
+            first_name=(data.get("first_name") or "").strip(),
+            middle_name=(data.get("middle_name") or "").strip(),
+            position=(data.get("position") or "следователь").strip(),
+            rank=(data.get("rank") or "").strip() or None,
+            department_id=data.get("department_id"),
+        )
+        session.add(emp_record)
+        session.flush()
+
+        if raw_login:
+            is_enabled = bool(data.get("auto_activate", False))
+            acc_record = User(
+                login=raw_login,
+                password_hash=cls.hash_password(raw_pwd),
+                role=data.get("role") or "investigator",
+                employee_id=emp_record.id,
+                is_active=is_enabled,
+            )
+            session.add(acc_record)
+            session.commit()
+            suffix = "Учётная запись активирована." if is_enabled else "Ожидает активации руководителем."
+            return True, f"Сотрудник {emp_record.full_name} добавлен. {suffix}"
+
+        session.commit()
+        return True, f"Карточка сотрудника {emp_record.full_name} создана без учётной записи."
+
+=== FILE: sours\services\backup_service.py ===
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+
+"""
+=========================
+Created on 06.12.2026
+Last_edit: 12.12.2026
+@author: andrej (andmoni@yandex.ru)
+=========================
+"""
+
+import shutil
+from datetime import datetime
+from pathlib import Path
+
+from sours.core.app_config import AppConfig
+from sours.core.crypto_helper import CryptoHelper
+from sours.core.database_manager import DatabaseManager
+
+class BackupService:
+    """Сервис создания и восстановления шифрованных резервных копий локальной БД (.armbak, AES-256)."""
+
+    MAGIC = b"ARMBAK01"
+
+    @classmethod
+    def create_encrypted_backup(cls, output_path: Path, password: str) -> Path:
+        """Создаёт зашифрованный архив локальной БД SQLite (.armbak)."""
+        if not AppConfig.LOCAL_DB_PATH.exists():
+            raise FileNotFoundError("Файл локальной базы данных arm_local.db не найден.")
+
+        encrypted_blob = CryptoHelper.encrypt_bytes(
+            AppConfig.LOCAL_DB_PATH.read_bytes(), password, cls.MAGIC
+        )
+        output_path.parent.mkdir(parents=True, exist_ok=True)
+        output_path.write_bytes(encrypted_blob)
+        return output_path
+
+    @classmethod
+    def restore_encrypted_backup(cls, backup_path: Path, password: str) -> None:
+        """Расшифровывает архив .armbak и восстанавливает локальную базу данных со страховочной копией."""
+        decrypted_db = CryptoHelper.decrypt_bytes(
+            Path(backup_path).read_bytes(),
+            password,
+            cls.MAGIC,
+            "Неверный пароль архива или повреждённый файл.",
+        )
+        if not decrypted_db.startswith(b"SQLite format 3"):
+            raise ValueError("Расшифрованные данные не являются корректной базой SQLite.")
+
+        db_mgr = DatabaseManager.instance()
+        db_mgr.local_engine.dispose()
+
+        if AppConfig.LOCAL_DB_PATH.exists():
+            ts = datetime.now().strftime("%Y%m%d_%H%M%S")
+            safety_copy = AppConfig.DATA_DIR / f"arm_local_before_restore_{ts}.db"
+            shutil.copy2(str(AppConfig.LOCAL_DB_PATH), str(safety_copy))
+
+        AppConfig.LOCAL_DB_PATH.write_bytes(decrypted_db)
+        db_mgr.init_local_db()
+
+=== FILE: sours\services\case_service.py ===
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+
+"""
+=========================
+Created on 06.12.2026
+Last_edit: 11.12.2026
+@author: andrej (andmoni@yandex.ru)
+=========================
+"""
+
+from datetime import date, datetime, timedelta
+from typing import Optional, Dict, Any, List
+from sqlalchemy.orm import Session
+
+from sours.core.audit_logger import AuditLogger
+from sours.core.settings_service import SettingsService
+from sours.models.user import User
+from sours.models.criminal_case import CriminalCase
+from sours.models.crime_episode import CrimeEpisode
+from sours.models.case_decision import CaseDecision
+from sours.models.case_group import CaseGroup
+from sours.models.work_plan import WorkPlan
+from sours.models.inspection_material import InspectionMaterial
+from sours.services.deadline_calculator import DeadlineCalculator
+from sours.services.uk_jurisdiction_service import UkJurisdictionService
+
+class CaseService:
+    """Сервис управления уголовными делами, процессуальными сроками, планом расследования и сквозным поиском."""
+
+    @staticmethod
+    def get_filtered_cases(
+        session: Session,
+        current_user: User,
+        show_all_department: bool = False,
+        status_filter: str = "in_progress",
+        search_text: str = "",
+    ) -> List[CriminalCase]:
+        """Возвращает отфильтрованный список уголовных дел с приоритетной сортировкой просроченных дел."""
+        q = session.query(CriminalCase).filter(CriminalCase.is_deleted.is_(False))
+
+        if current_user.role in ("investigator", "inquirer") and not show_all_department:
+            emp_id = current_user.employee_id
+            group_ids = [
+                r[0] for r in session.query(CaseGroup.case_id).filter(
+                    CaseGroup.employee_id == emp_id,
+                    CaseGroup.is_deleted.is_(False),
+                ).all()
+            ]
+            q = q.filter((CriminalCase.lead_investigator_id == emp_id) | (CriminalCase.id.in_(group_ids)))
+
+        today = date.today()
+        if status_filter == "statute_2m":
+            limit_2m = today + timedelta(days=60)
+            q = q.filter(CriminalCase.status == "suspended")
+            cases_raw = [
+                c for c in q.all()
+                if any(
+                    not ep.is_deleted and ep.statute_of_limitations_date and ep.statute_of_limitations_date <= limit_2m
+                    for ep in c.episodes
+                )
+            ]
+        elif status_filter.startswith("suspended_"):
+            clause = status_filter.split("_", 1)[1]
+            q = q.filter(CriminalCase.status == "suspended")
+            cases_raw = [
+                c for c in q.all()
+                if any(
+                    not d.is_deleted and d.decision_type == "suspend" and d.suspension_clause == clause
+                    for d in c.decisions
+                )
+            ]
+        elif status_filter != "all":
+            q = q.filter(CriminalCase.status == status_filter)
+            cases_raw = q.all()
+        else:
+            cases_raw = q.all()
+
+        s_low = (search_text or "").strip().lower()
+        if s_low:
+            cases_raw = [
+                c for c in cases_raw
+                if s_low in (c.case_number or "").lower()
+                or s_low in (c.short_summary or "").lower()
+                or any(s_low in (ep.uk_qualification or "").lower() for ep in c.episodes if not ep.is_deleted)
+                or any(s_low in (p.full_name or "").lower() for p in c.participants if not p.is_deleted)
+            ]
+
+        def sort_key(c: CriminalCase):
+            is_overdue = 0 if (c.status == "in_progress" and c.current_deadline and c.current_deadline < today) else 1
+            dl = c.current_deadline or date.max
+            return (is_overdue, dl, c.case_number or "")
+
+        return sorted(cases_raw, key=sort_key)
+
+    @classmethod
+    def create_new_case(
+        cls,
+        session: Session,
+        case_data: Dict[str, Any],
+        episode_data: Dict[str, Any],
+        current_user: User,
+    ) -> CriminalCase:
+        """Возбуждает новое уголовное дело, создаёт первый эпизод, типовой план расследования и папки."""
+        init_dt = case_data["initiation_datetime"]
+        init_d = init_dt.date() if isinstance(init_dt, datetime) else init_dt
+        form = case_data.get("investigation_form", "preliminary_investigation")
+        urgent = bool(case_data.get("is_urgent_157", False))
+        deadline = DeadlineCalculator.calculate_initial_deadline(init_d, form, urgent)
+
+        emp = current_user.employee
+        snap = f"{emp.position} {emp.rank or ''} {emp.full_name}".strip() if emp else "Следователь"
+
+        new_case = CriminalCase(
+            case_number=case_data["case_number"].strip(),
+            initiation_datetime=init_dt,
+            initiation_place=case_data["initiation_place"].strip(),
+            initiator_employee_id=current_user.employee_id,
+            initiator_snapshot=snap,
+            initiation_grounds=case_data.get("initiation_grounds"),
+            short_summary=case_data["short_summary"].strip(),
+            full_plot=case_data.get("full_plot"),
+            lead_investigator_id=case_data.get("lead_investigator_id") or current_user.employee_id,
+            investigation_form=form,
+            is_urgent_157=urgent,
+            status="in_progress",
+            current_deadline=deadline,
+        )
+        session.add(new_case)
+        session.flush()
+
+        uk_code = episode_data.get("uk_code", 1580010)
+        rule = UkJurisdictionService.get_rule_by_code(uk_code)
+        sev = rule.get("severity", "medium")
+        crime_dt = episode_data.get("crime_start_datetime") or init_dt
+        crime_d = crime_dt.date() if isinstance(crime_dt, datetime) else crime_dt
+
+        ep = CrimeEpisode(
+            case_id=new_case.id,
+            kusp_number=episode_data.get("kusp_number", "б/н"),
+            kusp_date=episode_data.get("kusp_date", init_d),
+            applicant=episode_data.get("applicant"),
+            crime_place=episode_data.get("crime_place"),
+            crime_start_datetime=crime_dt,
+            uk_code=uk_code,
+            uk_points=episode_data.get("uk_points"),
+            crime_severity=sev,
+            statute_of_limitations_date=DeadlineCalculator.calculate_statute_of_limitations(crime_d, sev),
+        )
+        session.add(ep)
+        session.flush()
+
+        cls.generate_default_work_plan(session, new_case, current_user.employee_id, auto_commit=False)
+        AuditLogger.log_create(session, new_case, current_user.employee_id, new_case.id)
+        session.commit()
+        SettingsService.ensure_case_tree(new_case)
+        return new_case
+
+    @staticmethod
+    def add_episode(
+        session: Session,
+        case: CriminalCase,
+        ep_data: Dict[str, Any],
+        employee_id: Optional[str],
+    ) -> CrimeEpisode:
+        """Добавляет новый эпизод преступления в уголовное дело с расчётом тяжести и срока давности."""
+        uk_code = ep_data.get("uk_code", 1580010)
+        rule = UkJurisdictionService.get_rule_by_code(uk_code)
+        sev = rule.get("severity", "medium")
+        c_dt = ep_data.get("crime_start_datetime") or case.initiation_datetime
+        c_d = c_dt.date() if isinstance(c_dt, datetime) else c_dt
+
+        ep = CrimeEpisode(
+            case_id=case.id,
+            kusp_number=ep_data.get("kusp_number", "б/н"),
+            kusp_date=ep_data.get("kusp_date"),
+            applicant=ep_data.get("applicant"),
+            crime_place=ep_data.get("crime_place"),
+            crime_start_datetime=c_dt,
+            uk_code=uk_code,
+            uk_points=ep_data.get("uk_points"),
+            crime_severity=sev,
+            statute_of_limitations_date=DeadlineCalculator.calculate_statute_of_limitations(c_d, sev),
+        )
+        session.add(ep)
+        session.flush()
+        AuditLogger.log_create(session, ep, employee_id, case.id)
+        session.commit()
+        return ep
+
+    @staticmethod
+    def add_decision(
+        session: Session,
+        case: CriminalCase,
+        dec_data: Dict[str, Any],
+        employee_id: Optional[str],
+    ) -> CaseDecision:
+        """Регистрирует процессуальное решение по УД и пересчитывает процессуальный срок."""
+        dec = CaseDecision(case_id=case.id, **dec_data)
+        session.add(dec)
+        session.flush()
+
+        dtype = dec.decision_type
+        d_date = dec.decision_date
+        init_d = case.initiation_datetime.date()
+
+        if dtype in ("extend", "extend_inquiry"):
+            if dec.new_deadline_date:
+                case.current_deadline = dec.new_deadline_date
+            elif dec.total_months:
+                case.current_deadline = DeadlineCalculator.add_months(init_d, dec.total_months)
+            elif dec.extra_days:
+                base_dl = case.current_deadline or d_date
+                case.current_deadline = base_dl + timedelta(days=dec.extra_days)
+            case.status = "in_progress"
+        elif dtype == "suspend":
+            case.status = "suspended"
+            case.current_deadline = None
+        elif dtype in ("resume", "return_additional"):
+            case.status = "in_progress"
+            if dec.new_deadline_date:
+                case.current_deadline = dec.new_deadline_date
+            else:
+                days = dec.extra_days if (dec.extra_days and dec.extra_days > 0) else 30
+                case.current_deadline = d_date + timedelta(days=days)
+        elif dtype in ("send_to_court", "send_to_prosecutor", "terminate"):
+            case.status = "completed"
+            case.current_deadline = None
+        elif dtype == "transfer":
+            case.status = "transferred"
+            case.current_deadline = None
+
+        AuditLogger.log_create(session, dec, employee_id, case.id)
+        AuditLogger.log_update(session, case, employee_id, case.id)
+        session.commit()
+        return dec
+
+    @staticmethod
+    def join_cases(
+        session: Session,
+        main_case: CriminalCase,
+        joined_case: CriminalCase,
+        decision_date: date,
+        employee_id: Optional[str],
+    ) -> None:
+        """Соединяет уголовные дела в одно производство по ст. 153 УПК РФ."""
+        joined_case.status = "joined"
+        joined_case.parent_case_id = main_case.id
+        joined_case.current_deadline = None
+
+        dec = CaseDecision(
+            case_id=joined_case.id,
+            decision_type="join",
+            decision_date=decision_date,
+            grounds_article="ст. 153 УПК РФ",
+            notes=f"Соединено в одно производство с УД № {main_case.case_number}",
+        )
+        session.add(dec)
+        AuditLogger.log_create(session, dec, employee_id, joined_case.id)
+        AuditLogger.log_update(session, joined_case, employee_id, joined_case.id)
+        session.commit()
+        SettingsService.copy_joined_case_folder(joined_case, main_case)
+
+    @classmethod
+    def generate_default_work_plan(
+        cls,
+        session: Session,
+        case: CriminalCase,
+        employee_id: Optional[str],
+        auto_commit: bool = True,
+    ) -> None:
+        """Формирует типовой календарный план расследования при возбуждении уголовного дела."""
+        init_dt = case.initiation_datetime if isinstance(case.initiation_datetime, datetime) else datetime.combine(case.initiation_datetime, datetime.min.time())
+        deadline_d = case.current_deadline or (init_dt.date() + timedelta(days=30))
+        deadline_dt = datetime.combine(deadline_d, init_dt.time())
+
+        def clamp_dt(target_dt: datetime) -> datetime:
+            return max(init_dt, min(deadline_dt, target_dt))
+
+        active_parts = [p for p in case.participants if not p.is_deleted]
+        victims = [p for p in active_parts if p.role_type in ("victim", "applicant")]
+        witnesses = [p for p in active_parts if p.role_type in ("witness", "eyewitness")]
+        suspects = [p for p in active_parts if p.role_type in ("suspect", "accused")]
+
+        plan_items: List[tuple[str, datetime]] = []
+        if victims:
+            for v in victims:
+                plan_items.append((f"Признать потерпевшим {v.full_name}", clamp_dt(init_dt)))
+                plan_items.append((f"Допросить потерпевшего {v.full_name}", clamp_dt(init_dt + timedelta(days=3))))
+        else:
+            plan_items.append(("Признать потерпевшим ____", clamp_dt(init_dt)))
+            plan_items.append(("Допросить потерпевшего ____", clamp_dt(init_dt + timedelta(days=3))))
+
+        if witnesses:
+            for idx, w in enumerate(witnesses):
+                plan_items.append((f"Допросить свидетеля {w.full_name}", clamp_dt(init_dt + timedelta(days=min(15, 3 + idx * 2)))))
+        else:
+            plan_items.append(("Допросить свидетеля ____", clamp_dt(init_dt + timedelta(days=5))))
+
+        plan_items.extend([
+            ("Назначить судебную экспертизу", clamp_dt(init_dt + timedelta(days=3))),
+            ("Выполнить требования ст. 198 УПК РФ", clamp_dt(init_dt + timedelta(days=4))),
+            ("Осмотреть изъятые предметы", clamp_dt(init_dt + timedelta(days=5))),
+            ("Признать изъятые предметы вещественными доказательствами", clamp_dt(init_dt + timedelta(days=6))),
+            ("Истребовать заключение эксперта", clamp_dt(init_dt + timedelta(days=15))),
+            ("Выполнить требования ст. 206 УПК РФ", clamp_dt(init_dt + timedelta(days=17))),
+        ])
+
+        if suspects:
+            for s in suspects:
+                plan_items.extend([
+                    (f"Допросить подозреваемого {s.full_name}", clamp_dt(init_dt)),
+                    (f"Избрать меру пресечения в отношении {s.full_name}", clamp_dt(init_dt + timedelta(days=1))),
+                    (f"Составить обвинение в отношении {s.full_name}", clamp_dt(init_dt + timedelta(days=7))),
+                    (f"Предъявить обвинение и допросить обвиняемым {s.full_name}", clamp_dt(init_dt + timedelta(days=8))),
+                ])
+            plan_items.extend([
+                ("Выполнить требования ст. 215 УПК РФ", clamp_dt(deadline_dt - timedelta(days=10))),
+                ("Выполнить требования ст. 216 УПК РФ", clamp_dt(deadline_dt - timedelta(days=9))),
+                ("Выполнить требования ст. 217 УПК РФ", clamp_dt(deadline_dt - timedelta(days=7))),
+                ("Составить обвинительное заключение (акт)", clamp_dt(deadline_dt - timedelta(days=5))),
+            ])
+
+        for title, sched_dt in plan_items:
+            session.add(WorkPlan(
+                case_id=case.id,
+                action_title=title,
+                scheduled_datetime=sched_dt,
+                duration_minutes=60,
+                assignee_id=employee_id or case.lead_investigator_id,
+                is_completed=False,
+            ))
+        session.flush()
+        if auto_commit:
+            session.commit()
+
+    @staticmethod
+    def global_search(session: Session, query: str) -> List[Dict[str, Any]]:
+        """Выполняет сквозной поиск по УД в производстве, архиву, материалам КУСП, участникам и вещдокам."""
+        q = (query or "").strip().lower()
+        if len(q) < 2:
+            return []
+
+        results: List[Dict[str, Any]] = []
+        for c in session.query(CriminalCase).filter(CriminalCase.is_deleted.is_(False)).all():
+            matched_in = []
+            if q in (c.case_number or "").lower() or q in (c.short_summary or "").lower() or q in (c.full_plot or "").lower():
+                matched_in.append("Реквизиты / фабула УД")
+            for p in c.participants:
+                if not p.is_deleted and (
+                    q in (p.full_name or "").lower()
+                    or q in (p.mobile_phones or "").lower()
+                    or q in (p.identity_document or "").lower()
+                    or q in (p.registration_address or "").lower()
+                ):
+                    matched_in.append(f"Участник: {p.full_name}")
+            for ev in c.evidence:
+                if not ev.is_deleted and (q in (ev.item_name or "").lower() or q in (ev.individual_features or "").lower()):
+                    matched_in.append(f"Вещдок: {ev.item_name}")
+            if matched_in:
+                results.append({
+                    "kind": "case",
+                    "id": c.id,
+                    "number": f"УД № {c.case_number}",
+                    "status": c.status,
+                    "match_details": "; ".join(matched_in[:3]),
+                    "summary": c.short_summary or "",
+                })
+
+        for m in session.query(InspectionMaterial).filter(InspectionMaterial.is_deleted.is_(False)).all():
+            matched_m = []
+            if q in (m.kusp_number or "").lower() or q in (m.applicant or "").lower() or q in (m.summary or "").lower():
+                matched_m.append("Материал КУСП")
+            for p in m.participants:
+                if not p.is_deleted and (q in (p.full_name or "").lower() or q in (p.mobile_phones or "").lower()):
+                    matched_m.append(f"Участник КУСП: {p.full_name}")
+            if matched_m:
+                results.append({
+                    "kind": "material",
+                    "id": m.id,
+                    "number": f"КУСП № {m.kusp_number}",
+                    "status": m.status,
+                    "match_details": "; ".join(matched_m[:3]),
+                    "summary": m.summary or "",
+                })
+        return results
+
+    @staticmethod
+    def update_case_main(session, case, payload: dict, employee_id: str | None) -> None:
+        """Обновляет основные реквизиты уголовного дела и показатели возмещения ущерба."""
+        for field in (
+            "case_number",
+            "initiation_datetime",
+            "initiation_place",
+            "investigation_form",
+            "is_urgent_157",
+            "initiation_grounds",
+            "short_summary",
+            "full_plot",
+            "damage_amount",
+            "suspended_operations_amount",
+            "seized_property_amount",
+            "compensated_damage_amount",
+        ):
+            if field in payload:
+                setattr(case, field, payload[field])
+        AuditLogger.log_update(session, case, employee_id, case.id)
+        session.commit()
+
+    @staticmethod
+    def transfer_case_by_jurisdiction(session, case, notes: str, employee_id: str | None) -> None:
+        """Оформляет направление уголовного дела по подследственности (ст. 152, ч. 3 ст. 157 УПК РФ)."""
+        case.status = "transferred"
+        dec = CaseDecision(
+            case_id=case.id,
+            decision_type="transferred_jurisdiction",
+            decision_date=date.today(),
+            grounds_article="ч. 3 ст. 157 УПК РФ",
+            notes=notes,
+        )
+        session.add(dec)
+        session.flush()
+        AuditLogger.log_create(session, dec, employee_id, case.id)
+        AuditLogger.log_update(session, case, employee_id, case.id)
+        session.commit()
+
+=== FILE: sours\services\case_special_docs.py ===
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+
+"""
+=========================
+Created on 06.12.2026
+Last_edit: 15.12.2026
+@author: andrej (andmoni@yandex.ru)
+=========================
+"""
+
+from pathlib import Path
+from docx import Document, oxml
+from docx.shared import Cm, Pt
+from docx.enum.section import WD_ORIENT
+from docx.enum.text import WD_ALIGN_PARAGRAPH, WD_TAB_ALIGNMENT
+from docx.enum.table import WD_TABLE_ALIGNMENT, WD_ALIGN_VERTICAL
+from sqlalchemy.orm import Session
+
+from sours.core.labels_ru import LabelsRu
+from sours.core.settings_service import SettingsService
+from sours.models.criminal_case import CriminalCase
+from sours.models.case_inventory import CaseInventory
+from sours.services.docx_helper import DocxHelper
+from sours.services.inventory_service import InventoryService
+
+class CaseSpecialDocsService:
+    """Сервис формирования обложки дела, 3-колоночной внутренней описи томов и хронометража (.docx)."""
+
+    @staticmethod
+    def _create_inventory_word_doc(user_label: str = "") -> Document:
+        """Создаёт и настраивает документ Word для внутренней описи (поля 3/1/2/2 см, переплёт 0.5 см)."""
+        doc = Document()
+        doc._body.clear_content()
+
+        cp = doc.core_properties
+        cp.author = f"Пользователь {user_label} — АРМ Следователя (Дознавателя)"
+        cp.title = "Опись по делу"
+        cp.language = "ru-RU"
+
+        sec = doc.sections[0]
+        sec.orientation = WD_ORIENT.PORTRAIT
+        sec.page_height = Cm(29.7)
+        sec.page_width = Cm(21.0)
+        sec.top_margin = Cm(2.0)
+        sec.bottom_margin = Cm(2.0)
+        sec.left_margin = Cm(3.0)
+        sec.right_margin = Cm(1.0)
+        sec.gutter = Cm(0.0)
+        sec.header_distance = Cm(0.0)
+        sec.footer_distance = Cm(0.5)
+
+        footer = sec.footer.paragraphs[0]
+        footer.alignment = WD_ALIGN_PARAGRAPH.RIGHT
+        r_foot = footer.add_run("Создано в АРМ Следователя (Дознавателя)")
+        r_foot.font.name = "Times New Roman"
+        r_foot.font.size = Pt(9)
+
+        # Язык проверки правописания ru-RU и сброс интервалов стилей
+        rpr_nodes = doc.styles.element.xpath("./w:docDefaults/w:rPrDefault/w:rPr")
+        if rpr_nodes:
+            lang_nodes = rpr_nodes[0].xpath("w:lang")
+            if lang_nodes:
+                lang_nodes[0].set(oxml.shared.qn("w:val"), "ru-RU")
+
+        for st in doc.styles:
+            if hasattr(st, "paragraph_format"):
+                st.paragraph_format.space_before = Pt(0)
+                st.paragraph_format.space_after = Pt(0)
+            if hasattr(st, "font"):
+                st.font.name = "Times New Roman"
+                st.font.size = Pt(12)
+
+        return doc
+
+    @staticmethod
+    def _insert_inventory_table(doc: Document):
+        """Вставляет таблицу описи из 3 колонок с ширинами 1.2 см, 13.8 см и 2.0 см."""
+        names = ["№\nп/п", "Наименование документа", "листы"]
+        cols_sizes = [1.2, 13.8, 2.0]
+
+        table = doc.add_table(rows=1, cols=3, style="Table Grid")
+        table.alignment = WD_TABLE_ALIGNMENT.CENTER
+        table.autofit = False
+
+        for i, w_cm in enumerate(cols_sizes):
+            table.columns[i].width = Cm(w_cm)
+
+        hdr_cells = table.rows[0].cells
+        for i, title in enumerate(names):
+            hdr_cells[i].width = Cm(cols_sizes[i])
+            hdr_cells[i].vertical_alignment = WD_ALIGN_VERTICAL.CENTER
+            p = hdr_cells[i].paragraphs[0]
+            p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+            run = p.add_run(title)
+            run.font.name = "Times New Roman"
+            run.font.size = Pt(12)
+            run.font.bold = True
+
+        return table
+
+    @staticmethod
+    def _insert_inventory_row(table, npp: int, title: str, sheets_str: str) -> None:
+        """Добавляет строку документа в таблицу описи (11 пт: право, по ширине, по центру)."""
+        cols_sizes = [1.2, 13.8, 2.0]
+        row_cells = table.add_row().cells
+        for i, w_cm in enumerate(cols_sizes):
+            row_cells[i].width = Cm(w_cm)
+
+        p0 = row_cells[0].paragraphs[0]
+        p0.alignment = WD_ALIGN_PARAGRAPH.RIGHT
+        r0 = p0.add_run(f"{npp}.")
+        r0.font.name = "Times New Roman"
+        r0.font.size = Pt(11)
+
+        p1 = row_cells[1].paragraphs[0]
+        p1.alignment = WD_ALIGN_PARAGRAPH.JUSTIFY
+        r1 = p1.add_run(title)
+        r1.font.name = "Times New Roman"
+        r1.font.size = Pt(11)
+
+        p2 = row_cells[2].paragraphs[0]
+        p2.alignment = WD_ALIGN_PARAGRAPH.CENTER
+        r2 = p2.add_run(sheets_str)
+        r2.font.name = "Times New Roman"
+        r2.font.size = Pt(11)
+
+    @staticmethod
+    def _format_emp_short(emp) -> str:
+        """Формирует краткую подпись сотрудника в формате 'И.О. Фамилия'."""
+        if not emp:
+            return "_______________"
+        ini_f = f"{emp.first_name[0]}." if getattr(emp, "first_name", None) else ""
+        ini_m = f"{emp.middle_name[0]}." if getattr(emp, "middle_name", None) else ""
+        last = getattr(emp, "last_name", "") or ""
+        return f"{ini_f}{ini_m} {last}".strip() or getattr(emp, "full_name", "_______________")
+
+    @classmethod
+    def _insert_signature(cls, doc: Document, case: CriminalCase) -> None:
+        """Добавляет блок подписи исполнителя с правым табулятором на 17 см."""
+        doc.add_paragraph("")
+        inv = case.lead_investigator
+        post_line = f"\n{inv.position}" if (inv and inv.position) else ""
+        fio_line = cls._format_emp_short(inv)
+
+        sig_p = doc.add_paragraph()
+        sig_p.paragraph_format.tab_stops.add_tab_stop(Cm(17.0), WD_TAB_ALIGNMENT.RIGHT)
+        r = sig_p.add_run(f"Опись составил: {post_line}\t{fio_line}")
+        r.font.name = "Times New Roman"
+        r.font.size = Pt(12)
+
+    @classmethod
+    def generate_inventory_docx(cls, session: Session, case: CriminalCase) -> Path:
+        """Формирует единый файл внутренней описи в Word с разбивкой по томам, итогами и подписями."""
+        InventoryService.recalculate_all_volumes(session, case_id=case.id)
+        session.commit()
+
+        items = (
+            session.query(CaseInventory)
+            .filter(CaseInventory.case_id == case.id, CaseInventory.is_deleted.is_(False))
+            .order_by(CaseInventory.volume_number.asc(), CaseInventory.order_number.asc())
+            .all()
+        )
+
+        volumes_map: dict[int, list[CaseInventory]] = {}
+        for it in items:
+            volumes_map.setdefault(it.volume_number, []).append(it)
+        if not volumes_map:
+            volumes_map[1] = []
+
+        user_lbl = cls._format_emp_short(case.lead_investigator) if case.lead_investigator else ""
+
+        doc = cls._create_inventory_word_doc(user_lbl)
+        vol_numbers = sorted(volumes_map.keys())
+
+        for idx_v, vol_num in enumerate(vol_numbers):
+            if idx_v > 0:
+                doc.add_page_break()
+
+            top = doc.add_paragraph()
+            top.alignment = WD_ALIGN_PARAGRAPH.CENTER
+            r_top = top.add_run(f"ОПИСЬ ДОКУМЕНТОВ\nв деле № {case.case_number}")
+            r_top.font.name = "Times New Roman"
+            r_top.font.size = Pt(12)
+            r_top.bold = True
+
+            vol_p = doc.add_paragraph()
+            vol_p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+            r_vol = vol_p.add_run(f"Том № {vol_num}")
+            r_vol.font.name = "Times New Roman"
+            r_vol.font.size = Pt(12)
+
+            doc.add_paragraph("")
+            table_inv = cls._insert_inventory_table(doc)
+
+            npp = 0
+            sheets = 0
+            for it in volumes_map[vol_num]:
+                npp += 1
+                sheets += int(it.pages_count or 1)
+                date_sfx = f" от {it.document_date.strftime('%d.%m.%Y')} г." if it.document_date else ""
+                sheets_str = str(it.page_start) if it.page_start == it.page_end else f"{it.page_start}-{it.page_end}"
+                cls._insert_inventory_row(table_inv, npp, f"{it.document_title}{date_sfx}", sheets_str)
+
+            is_last = (idx_v == len(vol_numbers) - 1)
+            tot_text = (
+                f"В томе документов: {npp} на {sheets} листах."
+                if is_last
+                else f"Всего документов {npp} на {sheets} листах."
+            )
+            tot_p = doc.add_paragraph()
+            tot_p.alignment = WD_ALIGN_PARAGRAPH.RIGHT
+            r_tot = tot_p.add_run(tot_text)
+            r_tot.font.name = "Times New Roman"
+            r_tot.font.size = Pt(12)
+
+            cls._insert_signature(doc, case)
+
+        out_path = (
+            SettingsService.ensure_case_tree(case)
+            / f"Внутренняя_опись_УД_{SettingsService.sanitize_folder_name(case.case_number)}.docx"
+        )
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        doc.save(str(out_path))
+        return out_path
+
+    @staticmethod
+    def generate_cover_docx(session: Session, case: CriminalCase) -> Path:
+        """Формирует титульную обложку уголовного дела в формате .docx."""
+        doc = DocxHelper.create_centered_doc(f"УГОЛОВНОЕ ДЕЛО № {case.case_number}")
+        doc.add_paragraph(f"Возбуждено: {case.initiation_datetime.strftime('%d.%m.%Y')} г.")
+        doc.add_paragraph(f"Форма расследования: {LabelsRu.investigation_form(case.investigation_form)}")
+        doc.add_paragraph(f"Краткая фабула: {case.short_summary or '—'}")
+        if case.lead_investigator:
+            doc.add_paragraph(f"В производстве: {case.lead_investigator.position} {case.lead_investigator.full_name}")
+        out_path = (
+            SettingsService.ensure_case_tree(case)
+            / f"Обложка_УД_{SettingsService.sanitize_folder_name(case.case_number)}.docx"
+        )
+        return DocxHelper.finalize_and_save(doc, out_path)
+
+    @staticmethod
+    def generate_chronometry_docx(session: Session, case: CriminalCase) -> Path:
+        """Формирует хронометраж следственных и процессуальных действий по делу в .docx."""
+        InventoryService.recalculate_all_volumes(session, case_id=case.id)
+        items = (
+            session.query(CaseInventory)
+            .filter(CaseInventory.case_id == case.id, CaseInventory.is_deleted.is_(False))
+            .order_by(CaseInventory.document_date.asc(), CaseInventory.volume_number.asc(), CaseInventory.order_number.asc())
+            .all()
+        )
+        doc = DocxHelper.create_centered_doc(f"ХРОНОМЕТРАЖ РАССЛЕДОВАНИЯ\nпо уголовному делу № {case.case_number}")
+        rows_data = [
+            [
+                it.document_date.strftime("%d.%m.%Y") if it.document_date else "—",
+                it.chronometry_time or "—",
+                it.document_title,
+                f"Том {it.volume_number}, л.д. {it.page_start}" if it.page_start == it.page_end
+                else f"Том {it.volume_number}, л.д. {it.page_start}-{it.page_end}",
+            ]
+            for it in items
+        ]
+        DocxHelper.add_grid_table(doc, ["Дата", "Время", "Процессуальное действие / документ", "Том, листы"], rows_data)
+        out_path = (
+            SettingsService.ensure_case_tree(case)
+            / f"Хронометраж_УД_{SettingsService.sanitize_folder_name(case.case_number)}.docx"
+        )
+        return DocxHelper.finalize_and_save(doc, out_path, is_table_doc=True)
+
+=== FILE: sours\services\character_request_service.py ===
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+
+"""
+=========================
+Created on 06.12.2026
+Last_edit: 13.12.2026
+@author: andrej (andmoni@yandex.ru)
+=========================
+"""
+
+from datetime import datetime
+from pathlib import Path
+from typing import List
+from sqlalchemy.orm import Session
+
+from sours.core.audit_logger import AuditLogger
+from sours.core.settings_service import SettingsService
+from sours.models.user import User
+from sours.models.criminal_case import CriminalCase
+from sours.models.participant import Participant
+from sours.services.docx_helper import DocxHelper
+
+# Предустановленный перечень запросов характеризующего материала в отношении участника дела
+CHARACTER_REQUEST_PRESETS = [
+    ("ic_conviction", "Требование в ИЦ УМВД (сведения о судимости и привлечении)"),
+    ("uup_residence", "Запрос участковому уполномоченному полиции (характеристика с места жительства)"),
+    ("narcology", "Запрос в наркологический диспансер (сведения о диспансерном наблюдении)"),
+    ("psychoneurology", "Запрос в психоневрологический диспансер (сведения об учёте)"),
+    ("workplace_study", "Запрос по месту работы / учёбы (производственная характеристика)"),
+    ("military_commissariat", "Запрос в военный комиссариат (сведения о воинском учёте)"),
+]
+
+class CharacterRequestService:
+    """Сервис пакетного формирования запросов характеризующего материала в отношении участников дела (.docx)."""
+
+    @classmethod
+    def generate_requests_for_participant(
+        cls,
+        session: Session,
+        case: CriminalCase,
+        participant: Participant,
+        preset_codes: List[str],
+        current_user: User,
+    ) -> List[Path]:
+        """Формирует пакет документов Word для отмеченных пресетов запросов в подпапку 'запросы и поручения'."""
+        # Определяем целевую подпапку в структуре каталогов уголовного дела
+        req_dir = SettingsService.ensure_case_tree(case) / "запросы и поручения"
+
+        # Извлекаем реквизиты подразделения и исполнителя для шапки и подписи запроса
+        emp = current_user.employee
+        dept_name = emp.department.name if (emp and emp.department) else "Следственный отдел / Орган дознания"
+        dept_addr = emp.department.address if (emp and emp.department and emp.department.address) else "—"
+        inv_line = f"{emp.position} {emp.rank or ''} {emp.full_name}".strip() if emp else "Следователь"
+
+        preset_map = dict(CHARACTER_REQUEST_PRESETS)
+        created_files: List[Path] = []
+        bd_str = participant.birth_date.strftime("%d.%m.%Y") if participant.birth_date else "—"
+        fio_short = SettingsService.sanitize_folder_name(participant.full_name)
+
+        # Последовательно формируем каждый выбранный вид запроса с анкетными данными проверяемого лица
+        for code in preset_codes:
+            title = preset_map.get(code)
+            if not title:
+                continue
+
+            doc = DocxHelper.create_centered_doc(f"{dept_name}\nАдрес: {dept_addr}\n\nЗАПРОС\n({title})")
+            doc.add_paragraph(
+                f"В связи с расследованием уголовного дела № {case.case_number}, возбуждённого "
+                f"{case.initiation_datetime.strftime('%d.%m.%Y')} г., прошу Вас в кратчайший срок направить "
+                f"в наш адрес имеющиеся сведения и характеризующий материал в отношении гражданина(ки):"
+            )
+            doc.add_paragraph(
+                f"• ФИО: {participant.full_name}\n"
+                f"• Дата и место рождения: {bd_str} г.р., {participant.birth_place or '—'}\n"
+                f"• Адрес регистрации: {participant.registration_address or '—'}\n"
+                f"• Адрес фактического проживания: {participant.actual_address or '—'}\n"
+                f"• Документ, удостоверяющий личность: {participant.identity_document or '—'}"
+            )
+            doc.add_paragraph(f"\n{inv_line}")
+
+            out_path = req_dir / f"Запрос_{code}_{fio_short}_{datetime.now().strftime('%Y%m%d_%H%M%S')}.docx"
+            created_files.append(DocxHelper.finalize_and_save(doc, out_path))
+
+        # Фиксируем факт формирования пакета запросов в журнале аудита
+        if created_files:
+            AuditLogger.log_action(
+                session,
+                action="GENERATE_CHARACTER_REQUESTS",
+                employee_id=current_user.employee_id,
+                entity_type="participant",
+                entity_id=participant.id,
+                details=f"Сформировано запросов характеристик ({len(created_files)} шт.) для {participant.full_name}",
+                case_id=case.id,
+            )
+            session.commit()
+
+        return created_files

@@ -22,7 +22,7 @@ from sours.models.user import User
 from sours.models.criminal_case import CriminalCase
 from sours.models.crime_episode import CrimeEpisode
 from sours.models.case_decision import CaseDecision
-from sours.models.case_group import CaseGroup
+from sours.models.case_group_member import CaseGroupMember
 from sours.models.participant import Participant
 from sours.models.inspection import Inspection
 from sours.models.examination import Examination
@@ -41,7 +41,7 @@ SYNC_MODELS: List[Type] = [
     CriminalCase,
     CrimeEpisode,
     CaseDecision,
-    CaseGroup,
+    CaseGroupMember,
     Participant,
     Inspection,
     Examination,
@@ -54,21 +54,6 @@ SYNC_MODELS: List[Type] = [
     AuditLog,
 ]
 
-AUTO_MIGRATIONS = [
-    ("employees", "prosecutor_department_id", "VARCHAR(36)"),
-    ("employees", "prosecutor_fio", "VARCHAR(150)"),
-    ("employees", "court_department_id", "VARCHAR(36)"),
-    ("employees", "court_head_fio", "VARCHAR(150)"),
-    ("criminal_cases", "damage_amount", "FLOAT DEFAULT 0.0"),
-    ("criminal_cases", "suspended_operations_amount", "FLOAT DEFAULT 0.0"),
-    ("criminal_cases", "seized_property_amount", "FLOAT DEFAULT 0.0"),
-    ("criminal_cases", "compensated_damage_amount", "FLOAT DEFAULT 0.0"),
-    ("examinations", "expected_date", "DATE"),
-    ("examinations", "request_type", "VARCHAR(30) DEFAULT 'examination'"),
-    ("work_plans", "duration_minutes", "INTEGER DEFAULT 60"),
-    ("work_plans", "participant_id", "VARCHAR(36)"),
-    ("work_plans", "room_number", "VARCHAR(40)"),
-]
 
 class DatabaseManager:
     """Менеджер подключений SQLite (Offline-First) и PostgreSQL с автомиграцией и синхронизацией."""
